@@ -171,7 +171,9 @@ The card also lists sender/recipient domains, internal/external, DKIM signatures
 
 ### DKIM
 - Default list of about 75 selectors (M365, Google, OVHcloud MX Plan, Fastmail, Hostinger, common ESPs such as Brevo, Mailjet, MailerLite, Constant Contact and Klaviyo, date-based selectors)
-- Selectors that embed a per-account ID (e.g. OVHcloud Exchange / Email Pro `ovhexNNNNNN-selector1`, HubSpot `hs1-<id>`) cannot be guessed: upload an `.eml` or enter them as custom selectors
+- Selectors that embed a per-account ID cannot be guessed: upload an `.eml` or enter them as custom selectors. Examples: OVHcloud MX Plan `ovhmo<ID>-selector1/2`, Email Pro `ovhemp<ID>-selector1/2`, Exchange `ovhex<ID>-selector1/2`; HubSpot `hs1-<id>`
+- When the domain's mail is on OVHcloud (MX on `*.mail.ovh.net` / `*.mail.ovh.ca` or SPF `include:mx.ovh.com`) and no OVHcloud selector was found, the report explains the naming scheme and how to check the real selectors
+- Custom selectors also accept the full record name copied from a DNS panel (`selector1._domainkey` or `selector1._domainkey.example.com`)
 - Selectors extracted from the uploaded EML file (aligned `DKIM-Signature` only, see above), merged with the custom ones
 - CNAME-delegated selectors (e.g. Microsoft 365 `selectorN-<tenant>._domainkey.<tenant>.<x>.dkim.mail.microsoft`) are followed correctly with a **single query per selector**: only real TXT records are shown, the CNAME target is never mistaken for a TXT value
 - Note when a CNAME exists but no key is published at the target (normal for the inactive Microsoft 365 selector until the next key rotation)

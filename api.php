@@ -52,8 +52,10 @@ const DEFAULT_SELECTORS = [
     'selector1','selector2',
     // Google Workspace
     'google',
-    // OVHcloud MX Plan / Zimbra (CNAME to *.dkim.mail.ovh.net).
-    // Exchange / Email Pro use ovhexNNNNNN-selectorN: per-service ID, cannot be listed.
+    // OVHcloud legacy MX Plan names. Current OVHcloud selectors embed the
+    // service ID and cannot be listed (see ovh_dkim_hint()):
+    //   MX Plan ovhmoNNNN-selectorN, Email Pro ovhempNNNN-selectorN,
+    //   Exchange ovhexNNNN-selectorN (CNAME to *.dkim.mail.ovh.net).
     'ovhmo-selector-1','ovhmo-selector-2',
     // Fastmail (CNAME to *.dkim.fmhosted.com; mesmtp = domains hosted before 2018)
     'fm1','fm2','fm3','mesmtp',
@@ -188,6 +190,8 @@ const MSG = [
     'dkim_truncated' => ['it' => 'Tempo massimo di analisi superato: %d selettori non sono stati verificati.', 'en' => 'Analysis time budget exceeded: %d selectors were not checked.'],
     'dkim_dns_errors' => ['it' => '%d query DKIM non hanno avuto risposta dal resolver: l\'elenco dei selettori può essere incompleto.',
                           'en' => '%d DKIM queries got no answer from the resolver: the selector list may be incomplete.'],
+    'dkim_ovh_hint'  => ['it' => 'Posta gestita da OVHcloud: i selettori DKIM di OVHcloud contengono l\'ID del servizio e non si possono indovinare (MX Plan: ovhmo<ID>-selector1/2 · Email Pro: ovhemp<ID>-selector1/2 · Exchange: ovhex<ID>-selector1/2). Copia i nomi dalla zona DNS o dallo Spazio Cliente (es. ovhemp1100299-selector1) nei selettori DKIM custom, oppure carica un .eml inviato a un destinatario esterno.',
+                         'en' => 'Mail hosted by OVHcloud: OVHcloud DKIM selectors contain the service ID and cannot be guessed (MX Plan: ovhmo<ID>-selector1/2 · Email Pro: ovhemp<ID>-selector1/2 · Exchange: ovhex<ID>-selector1/2). Copy the names from the DNS zone or the Control Panel (e.g. ovhemp1100299-selector1) into the custom DKIM selectors, or upload an .eml sent to an external recipient.'],
     'dkim_no_active' => ['it' => 'Selettori trovati, ma nessuno ha una chiave attiva (revocata o non pubblicata).', 'en' => 'Selectors found, but none has an active key (revoked or not published).'],
 ];
 
@@ -246,6 +250,16 @@ function is_valid_dns_name(string $d): bool {
  * requires, it guarantees the name handed to dig can never start with "-"
  * and be parsed as a command-line option.
  */
+/**
+ * Normalize a selector typed or pasted by the user: accepts the full record
+ * name copied from a DNS panel ("sel._domainkey" or "sel._domainkey.example.com")
+ * and keeps only the selector part.
+ */
+function normalize_selector(string $s): string {
+    $s = trim($s);
+    return (string)preg_replace('/\._domainkey(\..*)?\.?$/i', '', $s);
+}
+
 function is_valid_selector(string $s): bool {
     return (bool)preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_\-\.]{0,62}$/', $s);
 }
@@ -950,6 +964,27 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
     ];
 }
 
+/**
+ * OVHcloud hint: OVHcloud selectors embed the service ID (ovhmo/ovhemp/ovhex<ID>-selectorN)
+ * and cannot be in the default list. When the domain's mail is on OVHcloud (MX on
+ * *.mail.ovh.net / *.mail.ovh.ca, or SPF include of mx.ovh.com / mx.ovh.ca) and no
+ * OVHcloud selector was found, explain how to check them.
+ */
+function ovh_dkim_hint(array $mx, array $spf, array $dkim): ?array {
+    $onOvh = false;
+    foreach ($mx['records'] ?? [] as $r) {
+        if (preg_match('/\.mail\.ovh\.(net|ca)\.?$/i', (string)$r['host'])) { $onOvh = true; break; }
+    }
+    foreach ($spf['includes'] ?? [] as $inc) {
+        if (preg_match('/^mx\.ovh\.(com|ca)\.?$/i', (string)$inc)) { $onOvh = true; break; }
+    }
+    if (!$onOvh) return null;
+    foreach ($dkim['found'] ?? [] as $f) {
+        if (preg_match('/^ovh(mo|emp|ex)\d+-selector\d$/i', (string)$f['selector'])) return null;
+    }
+    return ['level' => 'info', 'msg' => t('dkim_ovh_hint')];
+}
+
 // ---------- MX ----------
 function analyze_mx(string $resolver, string $domain): array {
     $q = dig_query($resolver, 'MX', $domain);
@@ -1180,7 +1215,7 @@ if ($emlContent !== '') {
 // Selectors: custom ones and those of the EML signatures are MERGED (so the
 // key that actually signed the message is always checked); the default list
 // is used only when neither is available.
-$selectors = array_values(array_filter($selectors, 'is_valid_selector'));
+$selectors = array_values(array_filter(array_map('normalize_selector', $selectors), 'is_valid_selector'));
 $targets = [];
 $seenT = [];
 $addTarget = function (string $s, string $d) use (&$targets, &$seenT): void {
@@ -1211,6 +1246,9 @@ $out = [
     'dmarc' => analyze_dmarc($resolver, $domain),
     'dkim'  => analyze_dkim($resolver, $targets, $usedByEml),
 ];
+if ($hint = ovh_dkim_hint($out['mx'], $out['spf'], $out['dkim'])) {
+    $out['dkim']['issues'][] = $hint;
+}
 $out['dns_errors'] = count($DNS_ERRORS);
 $out['elapsed_ms'] = (int)round((microtime(true)-$t0)*1000);
 
