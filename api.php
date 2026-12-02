@@ -1765,9 +1765,26 @@ $addTarget = function (string $s, string $d) use (&$targets, &$seenT): void {
     $seenT[$k] = true;
     $targets[] = ['s' => $s, 'd' => $d];
 };
-foreach ($emlTargets as $tg) $addTarget($tg['s'], $tg['d']);
+// Keys of EML signatures of ANOTHER domain (e.g. a Gmail message while the
+// analysed domain is the company's) are looked up separately (dkim_eml): they
+// serve the verdict on the message and never enter the DKIM section of the
+// analysed domain, which keeps its own selectors (default list included).
+// A signature belongs to the analysed domain when it is aligned with it
+// (same domain, parent/child, or same Organizational Domain, RFC 9989).
+$related = function (string $d) use ($domain, $author, $resolver): bool {
+    if ($author === $domain) return true;   // targets are already aligned with the From
+    if ($d === $domain || ends_with($d, '.'.$domain) || ends_with($domain, '.'.$d)) return true;
+    return in_array(dkim_alignment($resolver, $d, $domain), ['exact', 'relaxed'], true);
+};
+$emlOther = [];
+foreach ($emlTargets as $tg) {
+    if ($related($tg['d'])) $addTarget($tg['s'], $tg['d']);
+    else $emlOther[] = $tg;
+}
 foreach ($selectors as $s)   $addTarget($s, $domain);
-if (!$targets) {
+$hasOwn = false;
+foreach ($targets as $tg) if ($tg['d'] === $domain) $hasOwn = true;
+if (!$hasOwn && !$selectors) {
     foreach (DEFAULT_SELECTORS as $s) $addTarget($s, $domain);
 }
 $omitted = max(0, count($targets) - MAX_SELECTORS);
@@ -1787,6 +1804,8 @@ $out = [
     'spf'   => analyze_spf($resolver, $domain),
     'dmarc' => analyze_dmarc($resolver, $domain, domain_exists($probe, $domain)),
     'dkim'  => analyze_dkim($resolver, $targets, $usedByEml),
+    // keys of EML signatures of other domains: used only by the message verdict
+    'dkim_eml' => $emlOther ? analyze_dkim($resolver, $emlOther, $usedByEml) : null,
 ];
 if ($omitted > 0) {
     $out['dkim']['truncated'] = true;

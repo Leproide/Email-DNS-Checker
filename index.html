@@ -1048,6 +1048,17 @@ function renderEmlBox() {
   emlClearBtn.style.display = '';
 }
 
+/**
+ * Loading an EML means "analyse this message": the domain field always takes
+ * the sender domain of the message, replacing whatever it held, so the report
+ * never mixes the DNS of one domain with the message of another.
+ */
+function applyEmlDomain(parsed) {
+  if (!parsed || !parsed.domain) return;
+  $('#domain').value = parsed.domain;
+  autofilledDomain = parsed.domain;
+}
+
 async function handleEmlFile(file) {
   try {
     if (file.size > 5000000) {
@@ -1060,13 +1071,7 @@ async function handleEmlFile(file) {
     const content = await file.slice(0, 262144).text();
     parsedEmlData = { file, ...parseEmlHeaders(content) };
 
-    // The domain of the EML fills the field when it is empty or still holds the
-    // value of a previous EML; a domain typed by the user is never overwritten.
-    const cur = $('#domain').value.trim().toLowerCase();
-    if (parsedEmlData.domain && (!cur || cur === autofilledDomain)) {
-      $('#domain').value = parsedEmlData.domain;
-      autofilledDomain = parsedEmlData.domain;
-    }
+    applyEmlDomain(parsedEmlData);
     renderEmlBox();
   } catch (err) {
     clearEml();
@@ -1670,8 +1675,9 @@ function emlAnalysis(d) {
     adkim: String((d.dmarc && d.dmarc.tags && d.dmarc.tags.adkim) || 'r').toLowerCase(),
   };
   const strict = ad.adkim === 's';
-  const found = (d.dkim && d.dkim.found) ? d.dkim.found : [];
-  const dnsErr = (d.dkim && d.dkim.lookup_errors) ? d.dkim.lookup_errors : [];
+  // keys of the analysed domain + keys of signatures of other domains (dkim_eml)
+  const found  = [...((d.dkim && d.dkim.found) || []), ...((d.dkim_eml && d.dkim_eml.found) || [])];
+  const dnsErr = [...((d.dkim && d.dkim.lookup_errors) || []), ...((d.dkim_eml && d.dkim_eml.lookup_errors) || [])];
   const usable = (f) => f.state === 'active' || f.state === 'testing';
   const keyOf = (x) => found.find(f => f.selector.toLowerCase() === x.s.toLowerCase() && f.domain === x.d);
   const errOf = (x) => dnsErr.find(f => f.selector.toLowerCase() === x.s.toLowerCase() && f.domain === x.d);

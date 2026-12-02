@@ -127,7 +127,8 @@ After every analysis the address bar is updated with the matching link, and the 
 - `ARC-Message-Signature` / `ARC-Seal` headers are **ignored** for DKIM lookups: they are added by intermediate servers (gateways, anti-spam filters) and their selector and domain belong to those servers, not to the sender. They are only shown as information.
 - If the EML has no usable DKIM signature for the domain, the default selector list is used.
 - The upload box shows the result right away: selectors found, "no signature in the message · internal mail" (blue) or "no signature in the message" (red).
-- The domain taken from an EML is replaced when another EML is loaded and cleared when the EML is removed; a domain typed by hand is never overwritten.
+- Loading an EML always sets the domain field to the sender domain of the message, replacing whatever was typed, so the report never mixes the DNS checks of one domain with a message of another. The domain is cleared when the EML is removed.
+- Keys of EML signatures not aligned with the analyzed domain are looked up separately (`dkim_eml`): they are used only by the message verdict and never appear in the DKIM section of the analyzed domain.
 - Advanced options: custom DKIM selectors. They are **checked together with** the selectors found in the EML.
 
 ### Message analysis (EML)
@@ -279,7 +280,7 @@ eml=@/path/to/mail.eml          # optional
 }
 ```
 
-Selectors: custom selectors and aligned selectors from the EML are merged; the default list is used only when neither is given.
+Selectors: custom selectors and selectors from EML signatures aligned with the domain are merged; the default list is used only when neither is given. EML signatures of other domains go to `dkim_eml`.
 
 Language: `lang` field > `Accept-Language` header > `DEFAULT_LANG`.
 
@@ -324,7 +325,7 @@ Language: `lang` field > `Accept-Language` header > `DEFAULT_LANG`.
 - `dmarc.policy_domain`, `dmarc.inherited`, `dmarc.policy`, `dmarc.policy_tag` (`p` / `sp` / `np` / `fallback`), `dmarc.applied`: where the applicable policy comes from and whether DMARC applies; `managed_by` is `inherited` when found by the tree walk; `dmarc.local_records` lists local records that were ignored.
 - `mx.null_mx` is `true` for a Null MX (RFC 7505).
 - `eml.author_domain` / `eml.author_differs`: From domain judged by the verdict (null if undetermined); `eml.author_status`: `ok`, `absent`, `repeated`, `malformed`, `multiple`; `eml.author_dmarc`: its DMARC policy (`policy_domain`, `policy_tag`, `policy`, `policy_effective`, `applied`, `test_mode`, `adkim`).
-- `dmarc.test_mode`, `dmarc.policy_effective`; `dkim.lookup_errors` (`selector`, `domain`, `error`); `dkim.selectors_omitted`.
+- `dmarc.test_mode`, `dmarc.policy_effective`; `dkim.lookup_errors` (`selector`, `domain`, `error`); `dkim.selectors_omitted`; `dkim_eml` (same shape as `dkim`, `null` when every EML signature belongs to the analyzed domain).
 - `elapsed_ms` covers the whole DNS work, EML alignment lookups included.
 - Domains with an IDNA A-label TLD (`example.xn--p1ai`) are accepted. TXT octets that are not UTF-8 are returned as U+FFFD: the report is always valid JSON.
 - Section `status` and `overall_status` are `ok`, `warning`, `critical` or `unknown` (DNS errors).
