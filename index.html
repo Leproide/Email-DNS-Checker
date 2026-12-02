@@ -638,6 +638,12 @@ const I18N = {
     fqdn_tip: 'The trailing dot means the name is an absolute FQDN (RFC 1034/1035), as returned by dig.',
     conflict_html: '<strong>DNS CONFLICT DETECTED</strong><br>The record <code>{0}</code> has <strong>BOTH a CNAME AND a TXT record</strong>.<br>This is <strong>forbidden by RFC 1034</strong>: a CNAME cannot coexist with other record types on the same name. The outcome is unpredictable: authoritative servers may reject the zone or ignore one of the two records, breaking DMARC.<br><strong>Action required:</strong> decide whether DMARC is managed through the CNAME (delegated to a third party) or through the direct TXT, and remove the other one.',
     mg_cname: 'Managed via CNAME', mg_txt: 'Managed via direct TXT', mg_both: 'CNAME + TXT (conflict)', mg_none: 'Not configured',
+    mg_inherited: 'Inherited (DNS Tree Walk)', k_policy_src: 'Policy source', k_policy_applied: 'Applied policy',
+    pol_fallback: 'none (invalid record: treated as p=none, RFC 9989 §4.10.1)',
+    pol_not_applied: 'DMARC not applied (invalid record without a valid rua)',
+    lbl_local_ignored: 'Ignored local records',
+    v_unknown_title: 'Alignment undetermined (DNS error)',
+    v_unknown: 'The message is signed with {0}, but a DNS error prevented determining the Organizational Domain of the signing domain: alignment with {1} cannot be established. Repeat the analysis.',
     k_name_queried: 'Queried name', k_mgmt: 'Management', k_cname: 'CNAME', k_cname_target: 'Resolved CNAME target',
     lbl_dmarc_records: 'DMARC record', lbl_tag_parsing: 'Tag parsing', lbl_analysis: 'Analysis',
     lbl_spf_records: 'SPF record', lbl_redirect_chain: 'Redirect chain',
@@ -650,14 +656,32 @@ const I18N = {
     th_priority: 'Priority', th_host: 'Host',
     dkim_summary: 'Tried: {0} · Selectors found: {1} · Active keys: {2}',
     dkim_none_found: 'No DKIM selector found in the list that was tried. For a reliable result open a message sent by the domain, look for the header "DKIM-Signature: ... s=XXX" and enter that selector (or simply upload the .eml file).',
-    st_active: 'Active', st_revoked: 'Revoked', st_testing: 'Testing', st_no_key: 'No key',
+    st_active: 'Active', st_revoked: 'Revoked', st_testing: 'Testing', st_no_key: 'No key', st_invalid: 'Invalid key',
+    null_mx_host: '. (Null MX: does not accept mail)',
     key_info: '{0} · {1} bit',
     eml_card_title: 'Message analysis (EML)',
-    v_ok_title: 'DKIM-signed message',
-    v_ok: 'Signature with an aligned domain: {0}. The matching public key is published in DNS (see the DKIM section).',
-    note_relaxed: 'Relaxed alignment: the signature domain (d=) is not identical to the sender domain but belongs to the same domain tree. It passes DMARC because adkim is relaxed (default); with adkim=s it would fail.',
+    v_ok_title: 'DKIM signature aligned, key published',
+    v_ok: 'Signature with an aligned domain: {0}. The matching public key is published in DNS and usable (see the DKIM section). The tool checks domains and keys, not the cryptographic signature of the message.',
+    note_relaxed: 'Relaxed alignment: d= and the sender have the same Organizational Domain. It is accepted with adkim=r (default), not with adkim=s.',
+    v_na_title: 'DKIM signature aligned · DMARC not applied',
+    v_na: 'The message is signed with {0} and the key is published, but the DMARC record that applies to {1} is invalid and has no valid rua: receivers do not apply DMARC (see the DMARC section). Fix the DMARC record.',
+    v_keydns_title: 'Key not verifiable (DNS error)',
+    v_keydns: 'The message is signed with {0}, but the DNS query for the key failed ({1}): it is not known whether the key exists. Repeat the analysis.',
+    note_revoked: 'Other signature with a revoked key: {0}',
+    note_invalid: 'Other signature with an unusable key: {0}',
+    note_author: 'The From of the message is {0}, different from the analysed domain {1}: the verdict concerns {0} and its DMARC policy.',
+    f_policy: 'DMARC policy of the sender', pol_none_found: 'no DMARC record', pol_unverifiable: 'not verifiable (DNS error)',
+    v_poldns_title: 'DMARC policy of the sender not verifiable (DNS error)',
+    v_poldns: 'The message is signed with {0}, aligned with {1}, and the key is published. A DNS error prevented determining the DMARC policy that applies to {1} (see the DMARC data): it is not known how receivers treat it. Repeat the analysis.',
+    note_keydns: 'Other signature whose key could not be verified (DNS error): {0}',
+    v_noauthor_title: 'Sender (From) not determinable',
+    al_no_author: 'alignment not evaluable (From not usable)', pol_no_author: 'not determinable (From not usable)',
+    v_noauthor: 'The From header of the message is {0}: the domain DMARC would judge cannot be determined (RFC 9989 §4.4), so alignment is not evaluated. The DNS checks of the analysed domain are still valid.',
+    from_absent: 'missing', from_repeated: 'repeated (more than one From header)', from_malformed: 'malformed (unreadable address)', from_multiple: 'made of several mailboxes with different domains',
     v_missing_title: 'Signature present, key not found in DNS',
     v_missing: 'The message is signed with {0}, but DNS has no key for that selector: DKIM verification will fail at the recipients. Publish the record <selector>._domainkey.{1} or fix the selector on the sending server.',
+    v_invalid_title: 'Signed with an unusable key',
+    v_invalid: 'The message is signed with {0}, but the key published for that selector is not valid (see the DKIM section): DKIM verification fails at the recipients. Publish a correct key on the selector.',
     v_revoked_title: 'Signed with a revoked key',
     v_revoked: 'The message is signed with {0}, but the key of that selector is revoked in DNS (empty p=): DKIM verification fails at the recipients. Enable a new selector on the sending server or publish the key again.',
     v_foreign_title: 'DKIM signature not aligned with the domain',
@@ -674,7 +698,10 @@ const I18N = {
     note_arc: 'ARC signatures ignored (added by intermediate servers, they are not DKIM selectors of the sender): {0}',
     f_sender: 'Sender', f_rcpt: 'Recipients (To/Cc)', f_type: 'Type', f_type_int: 'Internal (same domain)', f_type_ext: 'External',
     f_sigs: 'DKIM signatures', f_none: 'none', nd: 'n/a',
-    al_exact: 'aligned', al_relaxed: 'relaxed alignment', al_none: 'not aligned',
+    al_exact: 'aligned', al_relaxed: 'relaxed alignment', al_none: 'not aligned', al_unknown: 'alignment not verifiable (DNS error)',
+    al_no_dmarc: 'alignment not evaluable (no DMARC)',
+    v_nodmarc_title: 'DKIM signature present · alignment not evaluable',
+    v_nodmarc: 'The message is signed with {0} and the key is published in DNS. The domain {1} has no DMARC record, so receivers do not check alignment and it cannot be evaluated: this is not a signature problem. Publish a DMARC record: alignment will then be checked automatically.',
     ov_ok: 'DNS configuration compliant', ov_warning: 'Working configuration with warnings to review',
     ov_critical: 'Critical problems found that need action', ov_unknown: 'Configuration status cannot be determined (DNS errors)',
     m_resolver: 'Resolver', m_selectors: 'Selectors tried', m_time: 'Time', m_timestamp: 'Timestamp',
@@ -742,6 +769,12 @@ const I18N = {
     fqdn_tip: 'Il punto finale indica che il nome è un FQDN assoluto (RFC 1034/1035), come restituito da dig.',
     conflict_html: '<strong>CONFLITTO DNS RILEVATO</strong><br>Sul record <code>{0}</code> sono presenti <strong>SIA un CNAME SIA un record TXT</strong>.<br>Questa configurazione è <strong>vietata dalla RFC 1034</strong>: un CNAME non può coesistere con altri tipi di record sullo stesso nome. Il risultato è imprevedibile, i resolver autoritativi potrebbero rifiutare la zona o ignorare uno dei due record, rompendo DMARC.<br><strong>Azione richiesta:</strong> decidere se gestire DMARC tramite CNAME (delegato a terze parti) oppure tramite TXT diretto, e rimuovere l\'altro.',
     mg_cname: 'Gestito via CNAME', mg_txt: 'Gestito via TXT diretto', mg_both: 'CNAME + TXT (conflitto)', mg_none: 'Non configurato',
+    mg_inherited: 'Ereditato (DNS Tree Walk)', k_policy_src: 'Origine della policy', k_policy_applied: 'Policy applicata',
+    pol_fallback: 'none (record non valido: trattato come p=none, RFC 9989 §4.10.1)',
+    pol_not_applied: 'DMARC non applicato (record non valido senza un rua valido)',
+    lbl_local_ignored: 'Record locali ignorati',
+    v_unknown_title: 'Allineamento non determinabile (errore DNS)',
+    v_unknown: 'Il messaggio è firmato con {0}, ma un errore DNS ha impedito di determinare il dominio organizzativo del dominio firmatario: l\'allineamento con {1} non può essere stabilito. Ripeti l\'analisi.',
     k_name_queried: 'Nome interrogato', k_mgmt: 'Gestione', k_cname: 'CNAME', k_cname_target: 'Target CNAME risolto',
     lbl_dmarc_records: 'Record DMARC', lbl_tag_parsing: 'Tag parsing', lbl_analysis: 'Analisi',
     lbl_spf_records: 'Record SPF', lbl_redirect_chain: 'Catena redirect',
@@ -754,14 +787,32 @@ const I18N = {
     th_priority: 'Priorità', th_host: 'Host',
     dkim_summary: 'Tentativi: {0} · Selettori trovati: {1} · Chiavi attive: {2}',
     dkim_none_found: 'Nessun selettore DKIM trovato nella lista provata. Per risultati certi: apri una email in uscita dal dominio, cerca l\'header "DKIM-Signature: ... s=XXX" e specifica il selettore (oppure carica direttamente il file .eml).',
-    st_active: 'Attiva', st_revoked: 'Revocata', st_testing: 'Testing', st_no_key: 'Senza chiave',
+    st_active: 'Attiva', st_revoked: 'Revocata', st_testing: 'Testing', st_no_key: 'Senza chiave', st_invalid: 'Chiave non valida',
+    null_mx_host: '. (Null MX: non accetta posta)',
     key_info: '{0} · {1} bit',
     eml_card_title: 'Analisi del messaggio (EML)',
-    v_ok_title: 'Messaggio firmato DKIM',
-    v_ok: 'Firma presente con dominio allineato: {0}. La chiave pubblica corrispondente è nel DNS (vedi sezione DKIM).',
-    note_relaxed: 'Allineamento relaxed: il dominio della firma (d=) non è identico al dominio del mittente ma appartiene allo stesso albero. Passa DMARC perché adkim è relaxed (default); con adkim=s fallirebbe.',
+    v_ok_title: 'Firma DKIM allineata, chiave pubblicata',
+    v_ok: 'Firma con dominio allineato: {0}. La chiave pubblica corrispondente è nel DNS ed è utilizzabile (vedi sezione DKIM). Il tool verifica domini e chiavi, non la firma crittografica del messaggio.',
+    note_relaxed: 'Allineamento relaxed: d= e il mittente hanno lo stesso dominio organizzativo. È accettato con adkim=r (default), non con adkim=s.',
+    v_na_title: 'Firma DKIM allineata · DMARC non applicato',
+    v_na: 'Il messaggio è firmato con {0} e la chiave è pubblicata, ma il record DMARC che si applica a {1} non è valido e non ha un rua valido: i destinatari non applicano DMARC (vedi sezione DMARC). Correggi il record DMARC.',
+    v_keydns_title: 'Chiave non verificabile (errore DNS)',
+    v_keydns: 'Il messaggio è firmato con {0}, ma la query DNS della chiave è fallita ({1}): non è noto se la chiave esista. Ripeti l\'analisi.',
+    note_revoked: 'Altra firma con chiave revocata: {0}',
+    note_invalid: 'Altra firma con chiave non utilizzabile: {0}',
+    note_author: 'Il From del messaggio è {0}, diverso dal dominio analizzato {1}: il verdetto riguarda {0} e la sua policy DMARC.',
+    f_policy: 'Policy DMARC del mittente', pol_none_found: 'nessun record DMARC', pol_unverifiable: 'non verificabile (errore DNS)',
+    v_poldns_title: 'Policy DMARC del mittente non verificabile (errore DNS)',
+    v_poldns: 'Il messaggio è firmato con {0}, allineato con {1}, e la chiave è pubblicata. Un errore DNS ha impedito di determinare la policy DMARC che si applica a {1}: non è noto come la trattino i destinatari. Ripeti l\'analisi.',
+    note_keydns: 'Altra firma con chiave non verificabile (errore DNS): {0}',
+    v_noauthor_title: 'Mittente (From) non determinabile',
+    al_no_author: 'allineamento non valutabile (From non utilizzabile)', pol_no_author: 'non determinabile (From non utilizzabile)',
+    v_noauthor: 'L\'header From del messaggio è {0}: il dominio che DMARC valuterebbe non è determinabile (RFC 9989 §4.4), quindi l\'allineamento non viene valutato. I controlli DNS del dominio analizzato restano validi.',
+    from_absent: 'assente', from_repeated: 'ripetuto (più di un header From)', from_malformed: 'malformato (indirizzo illeggibile)', from_multiple: 'composto da più mailbox con domini diversi',
     v_missing_title: 'Firma presente, chiave non trovata nel DNS',
     v_missing: 'Il messaggio è firmato con {0}, ma nel DNS non c\'è la chiave di quel selettore: la verifica DKIM fallirà presso i destinatari. Pubblica il record <selettore>._domainkey.{1} o correggi il selettore sul server di invio.',
+    v_invalid_title: 'Firmato con una chiave non utilizzabile',
+    v_invalid: 'Il messaggio è firmato con {0}, ma la chiave pubblicata per quel selettore non è valida (vedi sezione DKIM): la verifica DKIM fallisce presso i destinatari. Pubblica una chiave corretta sul selettore.',
     v_revoked_title: 'Firmato con una chiave revocata',
     v_revoked: 'Il messaggio è firmato con {0}, ma la chiave di quel selettore nel DNS è revocata (p= vuoto): la verifica DKIM fallisce presso i destinatari. Attiva un nuovo selettore sul server di invio o ripubblica la chiave.',
     v_foreign_title: 'Firma DKIM non allineata al dominio',
@@ -778,7 +829,10 @@ const I18N = {
     note_arc: 'Firme ARC ignorate (apposte da server intermedi, non sono selettori DKIM del mittente): {0}',
     f_sender: 'Mittente', f_rcpt: 'Destinatari (To/Cc)', f_type: 'Tipo', f_type_int: 'Interno (stesso dominio)', f_type_ext: 'Esterno',
     f_sigs: 'Firme DKIM', f_none: 'nessuna', nd: 'n/d',
-    al_exact: 'allineata', al_relaxed: 'allineamento relaxed', al_none: 'non allineata',
+    al_exact: 'allineata', al_relaxed: 'allineamento relaxed', al_none: 'non allineata', al_unknown: 'allineamento non verificabile (errore DNS)',
+    al_no_dmarc: 'allineamento non valutabile (nessun DMARC)',
+    v_nodmarc_title: 'Firma DKIM presente · allineamento non valutabile',
+    v_nodmarc: 'Il messaggio è firmato con {0} e la chiave è pubblicata nel DNS. Il dominio {1} non ha un record DMARC, quindi i destinatari non controllano l\'allineamento e non è possibile valutarlo: non è un problema della firma. Pubblica un record DMARC: l\'allineamento verrà poi verificato automaticamente.',
     ov_ok: 'Configurazione DNS conforme', ov_warning: 'Configurazione funzionante con avvisi da valutare',
     ov_critical: 'Problemi critici rilevati che richiedono intervento', ov_unknown: 'Stato della configurazione non determinabile (errori DNS)',
     m_resolver: 'Resolver', m_selectors: 'Selettori provati', m_time: 'Tempo', m_timestamp: 'Timestamp',
@@ -907,7 +961,7 @@ let parsedEmlData = null;     // { file, domain, selectors, dkimSigs, arcSigs, i
 let autofilledDomain = null;  // domain written in the field by the last EML (not typed by the user)
 let running = false;
 
-const DOMAIN_RE   = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const DOMAIN_RE   = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i;  // A-label TLD allowed (RFC 5890)
 const SELECTOR_RE = /^[A-Za-z0-9][A-Za-z0-9_.\-]{0,62}$/;
 // Accetta anche il nome completo del record copiato dal pannello DNS
 // ("sel._domainkey" o "sel._domainkey.dominio.it") e tiene solo il selettore.
@@ -1020,10 +1074,81 @@ async function handleEmlFile(file) {
   }
 }
 
-/** exact | relaxed | none, same rule as dkim_alignment() in api.php */
+/**
+ * Mailboxes of an address header value (RFC 5322 §3.4), same rules as
+ * header_address_domains() in api.php: display names and comments removed
+ * first; split into mailboxes at top-level "," and ";", group names dropped,
+ * name-addr vs addr-spec chosen for EACH mailbox; unclosed quotes, comments
+ * or angle brackets, or a mailbox without a valid domain -> malformed.
+ * Linear scan; values over 262144 chars are reported as malformed.
+ */
+/** Length of a string in UTF-8 bytes (no TextEncoder needed). */
+function utf8Length(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) { n += 4; i++; }   // surrogate pair
+    else n += 3;
+  }
+  return n;
+}
+
+function headerAddressDomains(value) {
+  const bad = { domains: [], malformed: true };
+  value = String(value);
+  // limit in UTF-8 bytes, like strlen() in api.php (same verdict on both sides)
+  if (value.length > 262144 || utf8Length(value) > 262144) return bad;
+  let clean = '', inQuote = false, depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if ((inQuote || depth > 0) && c === '\\') { i++; continue; }   // quoted-pair
+    if (depth === 0 && c === '"') { inQuote = !inQuote; continue; }
+    if (inQuote) continue;
+    if (c === '(') { depth++; continue; }
+    if (c === ')' && depth > 0) { depth--; continue; }
+    if (depth > 0) continue;
+    clean += c;
+  }
+  if (inQuote || depth > 0) return bad;
+  const tokens = []; let cur = '', angle = 0;
+  for (const c of clean) {
+    if (c === '<') angle++;
+    else if (c === '>') { if (angle === 0) return bad; angle--; }
+    if (angle === 0 && (c === ',' || c === ';')) { tokens.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  if (angle !== 0) return bad;
+  tokens.push(cur);
+  const out = []; let malformed = false;
+  for (let tok of tokens) {
+    tok = tok.trim();
+    const g = tok.match(/^[^<>@]*:/);
+    if (g) tok = tok.slice(g[0].length).trim();                  // group name
+    if (!tok) continue;
+    const m = tok.match(/<([^<>]*)>/);
+    if (m) tok = m[1];                                            // name-addr -> angle-addr
+    const at = tok.lastIndexOf('@');
+    const d = at < 0 ? '' : tok.slice(at + 1).trim().replace(/\.+$/, '').toLowerCase();
+    if (!DOMAIN_RE.test(d)) { malformed = true; continue; }
+    if (!out.includes(d)) out.push(d);
+  }
+  return { domains: out, malformed };
+}
+
+/**
+ * Preliminary alignment for the upload box, BEFORE the analysis: exact |
+ * relaxed (one is a subdomain of the other) | maybe (siblings under a common
+ * parent: same Organizational Domain or not, only DNS can tell) | none.
+ * The authoritative value is computed by dkim_alignment() in api.php with the
+ * RFC 9989 DNS Tree Walk and is the one used by the verdict.
+ */
 function alignOf(d, dom) {
   if (d === dom) return 'exact';
   if (dom.endsWith('.' + d) || d.endsWith('.' + dom)) return 'relaxed';
+  const parent = (x) => x.split('.').slice(-2).join('.');
+  if (d.split('.').length > 2 && dom.split('.').length > 2 && parent(d) === parent(dom)) return 'maybe';
   return 'none';
 }
 
@@ -1034,25 +1159,32 @@ function alignOf(d, dom) {
  *  - selectors: s= of the DKIM-Signature headers aligned with the domain (ARC excluded)
  */
 function parseEmlHeaders(content) {
-  // RFC 5322 unfolding: lines starting with whitespace continue the previous header
-  const unfolded = content.replace(/\r?\n[ \t]+/g, ' ');
-  const headerBlock = unfolded.split(/\r?\n\r?\n/)[0];
+  // Header block first (up to the first empty line), THEN RFC 5322 unfolding:
+  // unfolding the whole file could merge the blank separator with a body line
+  // that starts with whitespace and read body text as headers.
+  const headerBlock = content.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
 
-  // Address headers are cut to ADDR_MAX chars before the address regexes run:
-  // on a huge crafted line they would take quadratic time and freeze the tab.
-  const ADDR_MAX = 8000;
+  // Address headers are parsed by headerAddressDomains(), same rules as api.php
   const domainFromAddrLine = (line) => {
-    line = line.slice(0, ADDR_MAX);
-    let m = line.match(/<([A-Za-z0-9._+\-]+)@([A-Za-z0-9.\-]+)>/);
-    if (m) return m[2].toLowerCase();
-    m = line.match(/([A-Za-z0-9._+\-]+)@([A-Za-z0-9.\-]+)/);
-    if (m) return m[2].toLowerCase();
-    return null;
+    const r = headerAddressDomains(line);
+    return r.malformed ? null : (r.domains[0] || null);
   };
 
+  // State of the From (Author Domain), same rules as eml_address_domains() in api.php
+  const fromLines = [...headerBlock.matchAll(/^From:[ \t]*([^\r\n]*)/gim)].map(m => m[1]);
+  let fromStatus = 'ok';
+  if (!fromLines.length) fromStatus = 'absent';
+  else if (fromLines.length > 1) fromStatus = 'repeated';
+  else {
+    const f = headerAddressDomains(fromLines[0]);
+    if (f.malformed || !f.domains.length) fromStatus = 'malformed';
+    else if (f.domains.length > 1) fromStatus = 'multiple';
+  }
+
+  // domain proposed for the input field (convenience only: the verdict on the
+  // message is computed by api.php from the From)
   let domain = null;
-  const fromLine = headerBlock.match(/^From:[ \t]*([^\r\n]+)/im);
-  if (fromLine) domain = domainFromAddrLine(fromLine[1]);
+  if (fromStatus === 'ok') domain = domainFromAddrLine(fromLines[0]);
   if (!domain) {
     for (const h of ['Sender','Return-Path','Reply-To']) {
       const m = headerBlock.match(new RegExp('^'+h+':[ \\t]*([^\\r\\n]+)','im'));
@@ -1099,15 +1231,15 @@ function parseEmlHeaders(content) {
   const addrDomains = (name) => {
     const out = new Set();
     for (const m of headerBlock.matchAll(new RegExp('^' + name + ':([^\\r\\n]*)', 'gim'))) {
-      for (const a of m[1].slice(0, ADDR_MAX).matchAll(/[A-Za-z0-9._%+\-]+@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})/g)) out.add(a[1].toLowerCase());
+      for (const d of headerAddressDomains(m[1]).domains) out.add(d);
     }
     return Array.from(out);
   };
   const fromDoms = addrDomains('From');
   const rcptDoms = [...new Set([...addrDomains('To'), ...addrDomains('Cc')])];
-  const internal = fromDoms.length === 1 && rcptDoms.length > 0 && rcptDoms.every(x => x === fromDoms[0]);
+  const internal = fromStatus === 'ok' && fromDoms.length === 1 && rcptDoms.length > 0 && rcptDoms.every(x => x === fromDoms[0]);
 
-  return { domain, selectors: Array.from(sels), dkimSigs, arcSigs, internal };
+  return { domain, selectors: Array.from(sels), dkimSigs, arcSigs, internal, fromStatus, fromDoms, rcptDoms };
 }
 
 // ---------- Run the analysis ----------
@@ -1309,10 +1441,18 @@ function renderDmarc(d) {
   if (d.managed_by === 'cname')      mgmt = `<span class="badge info">${escapeHtml(T('mg_cname'))}</span>`;
   else if (d.managed_by === 'txt')   mgmt = `<span class="badge info">${escapeHtml(T('mg_txt'))}</span>`;
   else if (d.managed_by === 'both')  mgmt = `<span class="badge critical">${escapeHtml(T('mg_both'))}</span>`;
+  else if (d.managed_by === 'inherited') mgmt = `<span class="badge info">${escapeHtml(T('mg_inherited'))}</span>`;
 
   html += `<dl class="kv">
     <dt>${escapeHtml(T('k_name_queried'))}</dt><dd>${escapeHtml(d.name)}</dd>
     <dt>${escapeHtml(T('k_mgmt'))}</dt><dd>${mgmt}</dd>`;
+  // where the applicable policy comes from (own record or RFC 9989 tree walk)
+  if (d.policy_domain) {
+    html += `<dt>${escapeHtml(T('k_policy_src'))}</dt><dd>${escapeHtml('_dmarc.' + d.policy_domain)}</dd>`;
+  }
+  if (dmarcPolicyText(d)) {
+    html += `<dt>${escapeHtml(T('k_policy_applied'))}</dt><dd><code>${escapeHtml(dmarcPolicyText(d))}</code></dd>`;
+  }
   if (d.cname && d.cname.length) {
     html += `<dt>${escapeHtml(T('k_cname'))}</dt><dd ${fqdnAttr()}>${d.cname.map(escapeHtml).join(', ')}</dd>`;
   }
@@ -1324,6 +1464,13 @@ function renderDmarc(d) {
   if (d.records && d.records.length) {
     html += `<div style="margin-top:14px"><label>${escapeHtml(T('lbl_dmarc_records'))}</label>`;
     d.records.forEach(r => {
+      html += `<div class="record"><span class="label-inline">TXT</span>${escapeHtml(r)}</div>`;
+    });
+    html += '</div>';
+  }
+  if (d.local_records && d.local_records.length) {
+    html += `<div style="margin-top:14px"><label>${escapeHtml(T('lbl_local_ignored'))}</label>`;
+    d.local_records.forEach(r => {
       html += `<div class="record"><span class="label-inline">TXT</span>${escapeHtml(r)}</div>`;
     });
     html += '</div>';
@@ -1413,12 +1560,26 @@ function renderSpf(s) {
   return html;
 }
 
+/** Applied DMARC policy as text (page and PDF): tag=value, fallback, or not applied. */
+function dmarcPolicyText(d) {
+  if (d.policy_tag === 'fallback') return T('pol_fallback');
+  if (d.applied === false) return T('pol_not_applied');
+  if (!d.policy) return '';
+  // t=y: receivers are asked to apply the policy one level lower (RFC 9989 §4.7)
+  return d.policy_tag + '=' + d.policy + (d.test_mode && d.policy_effective ? ` (t=y -> ${d.policy_effective})` : '');
+}
+
+/** MX host as shown in page and PDF: the Null MX target "." gets a label (RFC 7505). */
+function mxHost(m, r) {
+  return (m.null_mx && (r.host === '.' || r.host === '')) ? T('null_mx_host') : r.host;
+}
+
 function renderMx(m) {
   let html = '';
   if (m.records && m.records.length) {
     html += `<table class="mx-table">
       <thead><tr><th>${escapeHtml(T('th_priority'))}</th><th>${escapeHtml(T('th_host'))}</th></tr></thead>
-      <tbody>${m.records.map(r => `<tr><td>${escapeHtml(r.priority)}</td><td>${escapeHtml(r.host)}</td></tr>`).join('')}</tbody>
+      <tbody>${m.records.map(r => `<tr><td>${escapeHtml(r.priority)}</td><td>${escapeHtml(mxHost(m, r))}</td></tr>`).join('')}</tbody>
     </table>`;
   }
   if (m.issues && m.issues.length) {
@@ -1433,6 +1594,7 @@ function dkimState(s) {
     active:  ['ok',       'st_active'],
     testing: ['warning',  'st_testing'],
     revoked: ['critical', 'st_revoked'],
+    invalid: ['critical', 'st_invalid'],
     no_key:  ['info',     'st_no_key'],
   };
   const [cls, key] = map[s.state] || map.no_key;
@@ -1483,25 +1645,42 @@ function renderDkim(d) {
 
 /**
  * Analysis of the uploaded EML: single source for the HTML card and the PDF.
- * Outcomes:
- *   ok       -> DKIM-signed with an aligned d= and an active key in DNS
- *   info     -> not signed but internal mail (normal on M365)
- *   warning  -> signed, but the selector key is not in DNS
- *   critical -> signed with a revoked key, not signed and sent outside,
- *               or signature not aligned
- * Alignment follows the DMARC adkim tag: with adkim=s only an identical
- * domain counts, with the relaxed default a parent/sub domain counts too.
+ * The verdict concerns the Author Domain (RFC5322.From, `eml.author_domain`)
+ * and its DMARC policy (`eml.author_dmarc`), which may differ from the
+ * analysed domain. `alignment` of every signature comes from api.php:
+ * exact | relaxed (same Organizational Domain) | none | no_dmarc | unknown.
+ * Outcomes, first match wins:
+ *   ok       -> an aligned signature whose key is published and usable
+ *   info     -> the same, but DMARC is not applied / no DMARC at all;
+ *               not signed but internal mail (normal on M365)
+ *   warning  -> undetermined (DNS error on alignment or on the key);
+ *               signed, but the selector key is not in DNS
+ *   critical -> signed with a revoked or unusable key, signature not
+ *               aligned, not signed and sent outside
+ * The tool checks names and published keys, never the cryptographic
+ * signature, so it never claims that the message "passes DMARC".
  * Every item has `html` (page) and `text` (PDF, plain text).
  */
 function emlAnalysis(d) {
   const e = d.eml;
   if (!e) return null;
-  const dom = d.domain;
-  const adkim = String((d.dmarc && d.dmarc.tags && d.dmarc.tags.adkim) || 'r').toLowerCase();
-  const strict = adkim === 's';
+  const dom = e.author_domain || d.domain;
+  const ad = e.author_dmarc || (e.author_status && e.author_status !== 'ok' ? {} : null) || {
+    applied: d.dmarc ? d.dmarc.applied : null,
+    adkim: String((d.dmarc && d.dmarc.tags && d.dmarc.tags.adkim) || 'r').toLowerCase(),
+  };
+  const strict = ad.adkim === 's';
   const found = (d.dkim && d.dkim.found) ? d.dkim.found : [];
+  const dnsErr = (d.dkim && d.dkim.lookup_errors) ? d.dkim.lookup_errors : [];
   const usable = (f) => f.state === 'active' || f.state === 'testing';
   const keyOf = (x) => found.find(f => f.selector.toLowerCase() === x.s.toLowerCase() && f.domain === x.d);
+  const errOf = (x) => dnsErr.find(f => f.selector.toLowerCase() === x.s.toLowerCase() && f.domain === x.d);
+  /** good | revoked | invalid | dnserr | missing */
+  const keyState = (x) => {
+    const k = keyOf(x);
+    if (k) return usable(k) ? 'good' : (k.state === 'revoked' || k.state === 'invalid' ? k.state : 'missing');
+    return errOf(x) ? 'dnserr' : 'missing';
+  };
   const sig = (l) => ({
     t: l.map(x => `${x.s} (d=${x.d})`).join(', '),
     h: l.map(x => `<code>${escapeHtml(x.s)}</code> (d=${escapeHtml(x.d)})`).join(', '),
@@ -1509,27 +1688,60 @@ function emlAnalysis(d) {
   const sigs = e.dkim_signatures || [];
   const aligned    = sigs.filter(x => x.alignment === 'exact' || (x.alignment === 'relaxed' && !strict));
   const strictMiss = sigs.filter(x => x.alignment === 'relaxed' && strict);
-  const foreign    = sigs.filter(x => !aligned.includes(x));
+  // no DMARC in the From tree: alignment cannot be evaluated -> neutral, not "not aligned"
+  const noDmarc    = aligned.length ? [] : sigs.filter(x => x.alignment === 'no_dmarc');
+  // DNS error while finding the Organizational Domain: undetermined, never "not aligned"
+  const undecided  = sigs.filter(x => x.alignment === 'unknown');
+  const pool       = aligned.length ? aligned : noDmarc;
+  // no_author: the From is not usable, so no signature can be called "foreign"
+  const foreign    = sigs.filter(x => !aligned.includes(x) && !noDmarc.includes(x) && !undecided.includes(x) && x.alignment !== 'no_author');
   const activeKeys = found.filter(usable);
+  const by = (st) => pool.filter(x => keyState(x) === st);
+  const good = by('good'), revoked = by('revoked'), invalid = by('invalid'), keyDns = by('dnserr');
 
+  // DMARC state of the Author Domain: unknown (DNS error / sp-np undetermined),
+  // none (no record at all), not applied (invalid record), applied
+  const polUnknown = ad.status === 'unknown' || ad.undetermined === true;
+  const polNone    = !polUnknown && !ad.policy_domain;
   let status, title, body;
   const notes = [];
-  if (aligned.length) {
-    const good    = aligned.filter(x => { const k = keyOf(x); return k && usable(k); });
-    const revoked = aligned.filter(x => { const k = keyOf(x); return k && k.state === 'revoked'; });
-    if (good.length) {
-      status = 'ok'; title = T('v_ok_title');
-      body = both('v_ok', sig(good));
-      if (!good.some(x => x.alignment === 'exact')) {
-        notes.push({ level: 'info', ...both('note_relaxed') });
-      }
-    } else if (revoked.length) {
-      status = 'critical'; title = T('v_revoked_title');
-      body = both('v_revoked', sig(revoked));
-    } else {
-      status = 'warning'; title = T('v_missing_title');
-      body = both('v_missing', sig(aligned), aligned[0].d);
-    }
+  if (e.author_status && e.author_status !== 'ok') {
+    // RFC 9989 §4.4: malformed / absent / repeated From -> Author Domain undetermined
+    status = 'warning'; title = T('v_noauthor_title');
+    body = both('v_noauthor', T('from_' + e.author_status));
+  } else if (good.length && aligned.length && polUnknown) {
+    status = 'warning'; title = T('v_poldns_title');
+    body = both('v_poldns', sig(good), dom);
+  } else if (good.length && aligned.length && polNone) {
+    // documented neutral verdict: without DMARC alignment is not evaluated
+    status = 'info'; title = T('v_nodmarc_title');
+    body = both('v_nodmarc', sig(good), dom);
+  } else if (good.length && aligned.length && ad.applied === false) {
+    status = 'info'; title = T('v_na_title');
+    body = both('v_na', sig(good), dom);
+  } else if (good.length && aligned.length) {
+    status = 'ok'; title = T('v_ok_title');
+    body = both('v_ok', sig(good));
+    if (!good.some(x => x.alignment === 'exact')) notes.push({ level: 'info', ...both('note_relaxed') });
+  } else if (good.length) {
+    // valid signature, but no DMARC in the tree: neutral verdict
+    status = 'info'; title = T('v_nodmarc_title');
+    body = both('v_nodmarc', sig(good), dom);
+  } else if (keyDns.length) {
+    status = 'warning'; title = T('v_keydns_title');
+    body = both('v_keydns', sig(keyDns), errOf(keyDns[0]).error);
+  } else if (undecided.length) {
+    status = 'warning'; title = T('v_unknown_title');
+    body = both('v_unknown', sig(undecided), dom);
+  } else if (revoked.length) {
+    status = 'critical'; title = T('v_revoked_title');
+    body = both('v_revoked', sig(revoked));
+  } else if (invalid.length) {
+    status = 'critical'; title = T('v_invalid_title');
+    body = both('v_invalid', sig(invalid));
+  } else if (pool.length) {
+    status = 'warning'; title = T('v_missing_title');
+    body = both('v_missing', sig(pool), pool[0].d);
   } else if (foreign.length) {
     status = 'critical'; title = T('v_foreign_title');
     body = both('v_foreign', sig(foreign), dom);
@@ -1547,18 +1759,37 @@ function emlAnalysis(d) {
     body = both('v_nosig', to, keys);
   }
 
-  // secondary details
-  if (aligned.length && foreign.length) {
+  // secondary details: every other signature keeps its own result
+  if (status !== 'critical' || title !== T('v_revoked_title')) {
+    if (revoked.length) notes.push({ level: 'warning', ...both('note_revoked', sig(revoked)) });
+  }
+  if (status !== 'critical' || title !== T('v_invalid_title')) {
+    if (invalid.length) notes.push({ level: 'warning', ...both('note_invalid', sig(invalid)) });
+  }
+  if (keyDns.length && title !== T('v_keydns_title')) {
+    notes.push({ level: 'warning', ...both('note_keydns', sig(keyDns)) });
+  }
+  if (undecided.length && title !== T('v_unknown_title')) {
+    notes.push({ level: 'warning', ...both('v_unknown', sig(undecided), dom) });
+  }
+  if (foreign.length && title !== T('v_foreign_title')) {
     notes.push({ level: 'info', ...both('note_other_sigs', sig(foreign)) });
+  }
+  if (e.author_differs) {
+    notes.push({ level: 'warning', ...both('note_author', dom, d.domain) });
   }
   if (e.arc_signatures && e.arc_signatures.length) {
     notes.push({ level: 'info', ...both('note_arc', sig(e.arc_signatures)) });
   }
-  const alLabel = (x) => T(x.alignment === 'exact' ? 'al_exact' : (x.alignment === 'relaxed' ? 'al_relaxed' : 'al_none'));
+  const alLabel = (x) => T({ exact: 'al_exact', relaxed: 'al_relaxed', unknown: 'al_unknown', no_dmarc: 'al_no_dmarc', no_author: 'al_no_author' }[x.alignment] || 'al_none');
+  const noAuthor = e.author_status && e.author_status !== 'ok';
   const facts = [
     [T('f_sender'), (e.from_domains || []).join(', ') || T('nd')],
     [T('f_rcpt'), (e.rcpt_domains || []).join(', ') || T('nd')],
-    [T('f_type'), e.internal ? T('f_type_int') : T('f_type_ext')],
+    [T('f_type'), noAuthor ? T('nd') : (e.internal ? T('f_type_int') : T('f_type_ext'))],
+    [T('f_policy'), noAuthor ? T('pol_no_author') : (ad.status === 'unknown' || ad.undetermined)
+      ? (ad.policy_domain ? `_dmarc.${ad.policy_domain}: ` : '') + T('pol_unverifiable')
+      : (ad.policy_domain ? `_dmarc.${ad.policy_domain}: ${dmarcPolicyText(ad)}` : T('pol_none_found'))],
     [T('f_sigs'), sigs.length ? sigs.map(x => `${x.s} (d=${x.d}, ${alLabel(x)})`).join(', ') : T('f_none')],
   ];
   return { status, title, html: body.html, text: body.text, notes, facts };
@@ -2085,7 +2316,7 @@ function pdfMxSection(mx) {
         headerRows: 1,
         body: [
           [ { text: T('th_priority'), bold: true, fontSize: 9, color: PDF_COLORS.dim }, { text: T('th_host'), bold: true, fontSize: 9, color: PDF_COLORS.dim } ],
-          ...mx.records.map(r => [ { text: String(r.priority), fontSize: 9 }, { text: softBreak(r.host), fontSize: 9 } ]),
+          ...mx.records.map(r => [ { text: String(r.priority), fontSize: 9 }, { text: softBreak(mxHost(mx, r)), fontSize: 9 } ]),
         ],
       },
       layout: {
@@ -2165,17 +2396,22 @@ function pdfDmarcSection(dmarc) {
     });
   }
 
-  const mgmtMap = { cname: T('mg_cname'), txt: T('mg_txt'), both: T('mg_both') };
+  const mgmtMap = { cname: T('mg_cname'), txt: T('mg_txt'), both: T('mg_both'), inherited: T('mg_inherited') };
   const kvRows = [
     [T('k_name_queried'), softBreak(dmarc.name)],
     [T('k_mgmt'), mgmtMap[dmarc.managed_by] || T('mg_none')],
   ];
+  if (dmarc.policy_domain) kvRows.push([T('k_policy_src'), softBreak('_dmarc.' + dmarc.policy_domain)]);
+  if (dmarcPolicyText(dmarc)) kvRows.push([T('k_policy_applied'), dmarcPolicyText(dmarc)]);
   if (dmarc.cname && dmarc.cname.length) kvRows.push([T('k_cname'), softBreak(dmarc.cname.join(', '))]);
   if (dmarc.cname_target) kvRows.push([T('k_cname_target'), softBreak(dmarc.cname_target)]);
   stack.push(pdfKV(kvRows));
 
   if (dmarc.records && dmarc.records.length) {
     dmarc.records.forEach(r => stack.push(pdfRecordBox('TXT', r)));
+  }
+  if (dmarc.local_records && dmarc.local_records.length) {
+    dmarc.local_records.forEach(r => stack.push(pdfRecordBox(T('lbl_local_ignored'), r)));
   }
   if (dmarc.tags && Object.keys(dmarc.tags).length) {
     stack.push(pdfKeepWithNext({ text: T('lbl_tag_parsing'), bold: true, fontSize: 10, color: PDF_COLORS.dim, margin: [0, 6, 0, 4] }));

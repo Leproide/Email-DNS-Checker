@@ -14,7 +14,7 @@ Direct check through a link: https://muninn.ovh/maildns/?domain=example.com
 
 - Linux with PHP 7.4+ (tested on 8.x), `proc_open` enabled
 - `dig` (`dnsutils` on Debian/Ubuntu, `bind-utils` on RHEL/Rocky)
-- PHP `openssl` extension (optional: gives the exact RSA key size; without it the size is estimated)
+- No PHP extension needed for DKIM keys: RSA keys are parsed by a built-in DER reader (exact size, same result on every server)
 - A web server with PHP support (Apache + mod_php, Nginx + PHP-FPM, or simply `php -S` for testing)
 
 ```bash
@@ -139,34 +139,57 @@ Shown as a highlighted card at the top of the report (and as the first section o
 | No signature · internal mail | blue | Sender and all To/Cc recipients in the same domain: Microsoft 365 and other providers do not DKIM-sign mail that stays inside the tenant |
 | No signature in the message | red | Sent to external recipients without `DKIM-Signature`; the card says whether keys exist in DNS (sending problem) or not (DKIM not configured) |
 | DKIM signature not aligned | red | Signed only by other domains (e.g. an ESP's own domain): does not count for DMARC alignment |
+| Signed with an unusable key | red | The selector used by the signature publishes an invalid key (bad base64, Ed25519 not 32 bytes) |
 | Signed with a revoked key | red | The selector used by the signature has an empty `p=` in DNS: verification fails at the recipient |
 | Signature present, key not found | yellow | The selector used in the signature has no key in DNS: verification will fail at the recipient |
 
 **Alignment** follows the DMARC `adkim` tag of the domain:
 
 - `exact`: `d=` is identical to the sender domain. Always aligned.
-- `relaxed`: `d=` is a subdomain or a parent of the sender domain (e.g. `d=mail.example.com` for `example.com`). Aligned with the default `adkim=r`, **not** aligned with `adkim=s`.
-- Limitation: the Public Suffix List is not used, so two sibling subdomains (`a.example.com` / `b.example.com`) are reported as not aligned although relaxed alignment would accept them.
+- `relaxed`: `d=` and the sender domain have the **same Organizational Domain** (e.g. `d=mail.example.com` and `From: news.example.com`). Aligned with the default `adkim=r`, **not** aligned with `adkim=s`.
+- `none`: different Organizational Domains. `unknown`: a temporary DNS error prevented the check; the card shows a yellow "Alignment undetermined (DNS error)" verdict, never "not aligned".
+- `no_dmarc`: the sender domain has no DMARC record anywhere in its tree. Receivers do not check alignment at all, so it cannot be evaluated: the card shows a **neutral (blue)** verdict "DKIM signature present · alignment not evaluable" and suggests publishing DMARC, instead of a red "not aligned". The key of the signature is still checked (revoked / invalid / missing keys keep their red/yellow verdict).
+- The Organizational Domain is found with the **DNS Tree Walk of RFC 9989** (`_dmarc` records, `psd=y` / `psd=n` tags), not with the Public Suffix List.
 
-The card also lists sender/recipient domains, internal/external, DKIM signatures found with their alignment, other non-aligned signatures and ignored ARC signatures.
+The card also lists sender/recipient domains, internal/external, the DMARC policy of the sender, DKIM signatures found with their alignment, other signatures with their own result (revoked, unusable, undetermined, not aligned) and ignored ARC signatures.
+
+- The verdict concerns the **From domain** of the message (RFC 9989 Author Domain) and its DMARC policy, even when another domain was typed: a note says so when they differ. The DNS checks of the typed domain stay separate.
+- Address headers are parsed per RFC 5322 §3.4, with the same rules in PHP and in the browser preview: display names and comments are ignored, so `"Support a@other.test" <b@real.test>` is `real.test`; lists are split into mailboxes and name-addr / addr-spec is chosen for each one (groups like `Team: a@x, b@y;` included). IDNA A-label TLDs (`xn--…`) are supported.
+- **Sender not determinable** (RFC 9989 §4.4): a From that is missing, repeated, malformed (unclosed quote, comment or `<`) or made of mailboxes of different domains gives a yellow "Sender (From) not determinable" verdict, `eml.author_domain: null` and `eml.author_status`; the typed domain is never used in its place.
+- The DMARC state of the sender drives the verdict: policy applied → green; no DMARC record at all → neutral; record invalid and not applied → neutral "DMARC not applied"; **DNS error** (or sp/np undetermined because the existence of the domain could not be checked, also when the local record is defective) → yellow "DMARC policy of the sender not verifiable".
+- The tool checks domains and published keys, **not the cryptographic signature**: it never states that a message "passes DMARC". When the applicable DMARC record is invalid and not applied, an aligned signature gets a neutral "DMARC not applied" verdict.
+- A DNS error is never turned into a diagnosis: a failed key query gives "Key not verifiable (DNS error)", a failed alignment check gives "Alignment undetermined (DNS error)"; other signatures (e.g. one with a revoked key) are listed in the notes.
 
 ### MX
 - Sorted list by priority
 - Alert if no MX records are found or if only one MX record is present
+- **Null MX** (`MX 0 .`, RFC 7505): reported as "the domain does not accept mail" instead of a single MX without redundancy; a Null MX mixed with other MX records is a warning. An MX to `.` with a preference other than 0 is not a Null MX (warning)
+- **No MX**: if the domain has an A/AAAA address, senders use it as an implicit MX (RFC 5321 §5.1): warning, not "cannot receive mail". Without MX and address (both answers conclusive): critical; if the A or AAAA query fails, the result is unknown and the failed query is shown
 
 ### SPF
-- Parses mechanisms and the final `all` qualifier
+- Parses mechanisms and the `all` qualifier: the **first** `all` is the effective one (RFC 7208 §5.1); terms after it are never evaluated, are reported and are not counted as lookups
 - **Follows the `redirect=` modifier** up to 5 levels, with loop detection
 - Distinguishes mechanisms from the **local record** vs the **effective record** after redirect
 - **Counts DNS lookups over the whole evaluation tree** (RFC 7208 limit: 10): `include`, `a`, `mx`, `ptr`, `exists` and `redirect`, including the terms of every nested `include:` and the `a/24` / `mx/24` forms. The resolved includes are listed.
 - Alerts for: `+all`, `?all`, lookups > 10, lookups >= 8, multiple records, redirect or include to a domain without SPF, loops
+- Without `all` the default result for unlisted senders is **neutral** (RFC 7208 §4.7), reported as such
+- Lookups > 10: PermError is described for what it is, the outcome for every sender not matched before the 10th lookup
+- `redirect=` chains are followed up to 10 steps, the same limit as the DNS lookups (RFC 7208 §4.6.4)
 - Recognizes that `all` is not needed in the local record when `redirect=` is present
 
 ### DMARC
 - **Management mode**: `CNAME` (delegated), `direct TXT`, or **conflict** (both present)
 - If CNAME is used, resolves the target and analyzes its TXT record
+- **Inherited policy** (RFC 9989 DNS Tree Walk): a (sub)domain without its own `_dmarc` record gets the policy of its Organizational Domain (or PSD). The report shows the source (`_dmarc.<domain>`) and the applied tag: `sp=` for existing subdomains, `np=` for non-existent ones (falling back to `sp=`, then `p=`). An own record always takes precedence; a temporary DNS error during the walk is reported as such (status unknown), not as a missing record
+- **Strict record parsing** (RFC 9989 §4.7-4.8), the same for direct, CNAME-delegated and tree-walk records: `v=` must be the first tag and exactly `DMARC1` (case-sensitive: `v=dmarc1`, `v=DMARC10` are ignored); spaces around `=` are allowed. Ignored records are reported and listed as "Ignored local records"
+- **Unusable local record** (several records, CNAME target without a valid record, wrong version): the local defect stays in the diagnosis and the walk continues to the applicable parent policy
+- The walk stops only on `psd=y` / `psd=n`; `psd=u` (the default) does not stop it
+- **Invalid policy tags** (RFC 9989 §4.10.1): a missing/invalid `p=`, or an invalid `sp=` / `np=`, makes the record unusable. With at least one valid `rua` URI receivers act as if `p=none` (applied policy shown as "none (invalid record…)", `policy_tag: "fallback"`); without one DMARC is not applied (`applied: false`). Both are critical: no false green
 - **Prominent animated pulse alert** when a CNAME + TXT conflict is detected (RFC 1034 violation)
-- Tag parsing: `p`, `sp`, `pct`, `rua`, `ruf`, `adkim`, `aspf`, `fo`
+- Tag parsing: `p`, `sp`, `np`, `t`, `pct`, `rua`, `ruf`, `adkim`, `aspf`, `fo`, `psd`
+- `t=y` (test mode, RFC 9989 §4.7): reported, with the policy one level lower that receivers are asked to apply (`policy_effective`)
+- `pct` is described as an RFC 7489 tag removed by RFC 9989 (ignored by up-to-date receivers)
+- `rua` must hold at least one valid URI; `mailto:` needs a real `local@domain` address (`mailto:@` is not valid)
 - `rua` and `ruf` are shown in dedicated boxes that support multiple values
 
 ### DKIM
@@ -184,10 +207,14 @@ The card also lists sender/recipient domains, internal/external, DKIM signatures
   | Active | A public key is published |
   | Testing | Key published with the `t=y` flag |
   | Revoked | `p=` is empty: per RFC 6376 §3.6.1 the key has been revoked |
+  | Invalid key | `p=` is not valid base64, an Ed25519 key is not exactly 32 bytes (RFC 8463 §4), or an RSA key is unreadable: not counted as active |
   | No key | CNAME present, no key at the target |
 
 - A revoked key is **informational** when it is just an old selector left in DNS after a rotation, and **critical** when the uploaded message is signed with that very selector. The section turns to warning when selectors exist but none has an active key.
-- **Real key size**: the RSA modulus is read with OpenSSL (1024 vs 2048 bit and so on); Ed25519 keys (`k=ed25519`) are recognized and not flagged as short.
+- **Real key size** with a built-in strict DER parser (no OpenSSL needed): supported RSA formats, each verified explicitly, are SubjectPublicKeyInfo (rsaEncryption with NULL parameters, RFC 3279 §2.3.1) and PKCS#1 `RSAPublicKey`. Minimal DER lengths and integers are required; modulus and exponent must be positive and odd, with 3 ≤ e < n (RFC 8017 §3.1). Unreadable material is **invalid**; RSA keys under 1024 bits are **invalid** (RFC 8301 §3.2). Ed25519 keys (`k=ed25519`) must be exactly 32 bytes.
+- **Record validity** (RFC 6376 §3.2, §3.6.1): a repeated tag, `v=` not first or not exactly `DKIM1`, or a `k=` other than `rsa`/`ed25519` make the record **invalid**: never counted as active
+- A DNS error on a selector is kept per selector (`dkim.lookup_errors`), distinct from "no key"
+- More than 100 selectors: the extra ones are reported as not checked (`dkim.selectors_omitted`)
 - **Wildcard protection**: a random selector is queried first. If the zone answers for it (wildcard TXT/CNAME), identical answers are discarded, and a TXT that is not a DKIM record (no `p=`, or `v=` different from `DKIM1`) is never listed as a selector.
 
 ### PDF report
@@ -292,8 +319,14 @@ Language: `lang` field > `Accept-Language` header > `DEFAULT_LANG`.
 }
 ```
 
-- `eml` is `null` when no EML is uploaded. `alignment` is `exact`, `relaxed` or `none`.
-- `dkim.found[].state` is `active`, `testing`, `revoked` or `no_key`.
+- `eml` is `null` when no EML is uploaded. `alignment` is `exact`, `relaxed`, `none`, `no_dmarc`, `no_author` (From not usable) or `unknown` (DNS error).
+- `dkim.found[].state` is `active`, `testing`, `revoked`, `invalid` or `no_key`; `dkim.invalid_count` counts the invalid keys.
+- `dmarc.policy_domain`, `dmarc.inherited`, `dmarc.policy`, `dmarc.policy_tag` (`p` / `sp` / `np` / `fallback`), `dmarc.applied`: where the applicable policy comes from and whether DMARC applies; `managed_by` is `inherited` when found by the tree walk; `dmarc.local_records` lists local records that were ignored.
+- `mx.null_mx` is `true` for a Null MX (RFC 7505).
+- `eml.author_domain` / `eml.author_differs`: From domain judged by the verdict (null if undetermined); `eml.author_status`: `ok`, `absent`, `repeated`, `malformed`, `multiple`; `eml.author_dmarc`: its DMARC policy (`policy_domain`, `policy_tag`, `policy`, `policy_effective`, `applied`, `test_mode`, `adkim`).
+- `dmarc.test_mode`, `dmarc.policy_effective`; `dkim.lookup_errors` (`selector`, `domain`, `error`); `dkim.selectors_omitted`.
+- `elapsed_ms` covers the whole DNS work, EML alignment lookups included.
+- Domains with an IDNA A-label TLD (`example.xn--p1ai`) are accepted. TXT octets that are not UTF-8 are returned as U+FFFD: the report is always valid JSON.
 - Section `status` and `overall_status` are `ok`, `warning`, `critical` or `unknown` (DNS errors).
 
 ### Errors
@@ -302,7 +335,7 @@ Errors are returned as `{"error": "..."}` in the request language.
 
 | HTTP | Cause |
 |---|---|
-| 400 | Invalid domain, resolver, JSON or upload |
+| 400 | Invalid domain, resolver, JSON, upload or `eml_b64` (not valid base64) |
 | 405 | Method other than POST |
 | 413 | EML or request too large |
 | 429 | Too many analyses in progress, overall (`"scope": "global"`) or from the same IP (`"scope": "ip"`). The body carries `retry_after` (seconds), also sent as the `Retry-After` header: wait and retry |

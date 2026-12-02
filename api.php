@@ -127,7 +127,15 @@ const MSG = [
     'dns_timeout'   => ['it' => 'nessuna risposta', 'en' => 'no answer'],
     'dns_budget'    => ['it' => 'tempo massimo superato', 'en' => 'time budget exceeded'],
 
-    'mx_none'       => ['it' => 'Nessun record MX trovato: il dominio non può ricevere posta.', 'en' => 'No MX record found: the domain cannot receive mail.'],
+    'mx_none'       => ['it' => 'Nessun record MX né indirizzo A/AAAA: il dominio non può ricevere posta.', 'en' => 'No MX record and no A/AAAA address: the domain cannot receive mail.'],
+    'mx_null'       => ['it' => 'Null MX (RFC 7505): il dominio dichiara esplicitamente di non accettare posta.',
+                        'en' => 'Null MX (RFC 7505): the domain explicitly declares that it does not accept mail.'],
+    'mx_null_mixed' => ['it' => 'Null MX ("0 .") pubblicato insieme ad altri MX: configurazione non valida secondo RFC 7505 §3, il Null MX deve essere l\'unico record.',
+                        'en' => 'Null MX ("0 .") published together with other MX records: invalid per RFC 7505 §3, the Null MX must be the only record.'],
+    'mx_root_target' => ['it' => 'MX verso "." con preferenza %d: non è un Null MX valido, che richiede preferenza 0 (RFC 7505 §3). Il record non indica alcun server.',
+                         'en' => 'MX pointing to "." with preference %d: not a valid Null MX, which requires preference 0 (RFC 7505 §3). The record names no server.'],
+    'mx_implicit'    => ['it' => 'Nessun record MX, ma il dominio ha un indirizzo (A/AAAA): secondo RFC 5321 §5.1 i mittenti usano un MX implicito verso quell\'indirizzo. Verifica che quel server accetti davvero posta, oppure pubblica un MX esplicito (o un Null MX se il dominio non riceve posta).',
+                         'en' => 'No MX record, but the domain has an address (A/AAAA): per RFC 5321 §5.1 senders use an implicit MX to that address. Check that this server really accepts mail, or publish an explicit MX (or a Null MX if the domain receives no mail).'],
     'mx_single'     => ['it' => 'Un solo MX: nessuna ridondanza in caso di failure del primario.', 'en' => 'Only one MX: no redundancy if the primary fails.'],
 
     'spf_multiple'  => ['it' => 'Più di un record SPF (v=spf1) presente. RFC 7208 vieta record multipli, gli MTA li considereranno PermError.',
@@ -137,8 +145,8 @@ const MSG = [
     'spf_too_deep'  => ['it' => 'Catena di redirect SPF troppo profonda (oltre %d livelli).', 'en' => 'SPF redirect chain too deep (more than %d levels).'],
     'spf_redirect_no_spf' => ['it' => 'Redirect SPF a %s ma il target non ha record v=spf1 (PermError).', 'en' => 'SPF redirect to %s but the target has no v=spf1 record (PermError).'],
     'spf_redirect_multi'  => ['it' => 'Il target redirect %s ha più record v=spf1 (PermError).', 'en' => 'Redirect target %s has multiple v=spf1 records (PermError).'],
-    'spf_lookups_over'    => ['it' => 'Superato il limite di 10 DNS lookup (%d, include annidati compresi). Risultato SPF sarà PermError.',
-                              'en' => 'The limit of 10 DNS lookups is exceeded (%d, nested includes counted). The SPF result will be PermError.'],
+    'spf_lookups_over'    => ['it' => 'Superato il limite di 10 DNS lookup (%d, include annidati compresi): la valutazione termina in PermError per ogni mittente che non corrisponde a un meccanismo prima del 10° lookup (RFC 7208 §4.6.4). I mittenti elencati più avanti nel record verranno rifiutati.',
+                              'en' => 'The limit of 10 DNS lookups is exceeded (%d, nested includes counted): evaluation ends in PermError for every sender not matched by a mechanism before the 10th lookup (RFC 7208 §4.6.4). Senders listed later in the record will fail.'],
     'spf_lookups_near'    => ['it' => 'Vicino al limite di 10 DNS lookup (%d/10, include annidati compresi). Considera flattening.',
                               'en' => 'Close to the limit of 10 DNS lookups (%d/10, nested includes counted). Consider flattening.'],
     'spf_lookups_capped'  => ['it' => 'Albero degli include SPF troppo grande: conteggio dei lookup interrotto, il valore reale è maggiore o uguale a quello mostrato.',
@@ -149,13 +157,15 @@ const MSG = [
                               'en' => 'The SPF term targeting "%s" uses macros or a name that cannot be resolved statically: counted as 1 lookup, content not analysed.'],
     'spf_include_unresolved' => ['it' => 'Impossibile risolvere il record SPF di %s (errore DNS): conteggio dei lookup incompleto.',
                                  'en' => 'Cannot resolve the SPF record of %s (DNS error): lookup count is incomplete.'],
+    'spf_after_all' => ['it' => 'Termini dopo il primo "all" (%s): non vengono mai valutati (RFC 7208 §5.1), il primo "all" corrisponde a qualsiasi IP.',
+                        'en' => 'Terms after the first "all" (%s): they are never evaluated (RFC 7208 §5.1), the first "all" matches any IP.'],
     'spf_plus_all'  => ['it' => 'Qualificatore "+all" presente: chiunque può inviare email per il dominio. Configurazione INSICURA.',
                         'en' => 'Qualifier "+all" present: anyone can send mail for the domain. INSECURE configuration.'],
     'spf_neutral_all' => ['it' => 'Qualificatore "?all" (neutral): nessuna policy effettiva.', 'en' => 'Qualifier "?all" (neutral): no effective policy.'],
-    'spf_no_all_redirect' => ['it' => 'Manca il meccanismo "all" anche nel record effettivo dopo il redirect: comportamento non definito sui mittenti non listati.',
-                              'en' => 'The "all" mechanism is missing even in the effective record after the redirect: undefined behaviour for unlisted senders.'],
-    'spf_no_all'    => ['it' => 'Manca il meccanismo "all" finale: comportamento non definito sui mittenti non listati.',
-                        'en' => 'The final "all" mechanism is missing: undefined behaviour for unlisted senders.'],
+    'spf_no_all_redirect' => ['it' => 'Manca "all" anche nel record effettivo dopo il redirect: per i mittenti non elencati il risultato predefinito è neutral (RFC 7208 §4.7), come con ?all.',
+                              'en' => '"all" is missing even in the effective record after the redirect: for unlisted senders the default result is neutral (RFC 7208 §4.7), as with ?all.'],
+    'spf_no_all'    => ['it' => 'Manca il meccanismo "all": per i mittenti non elencati il risultato predefinito è neutral (RFC 7208 §4.7), come con ?all. Nessuna protezione contro lo spoofing.',
+                        'en' => 'The "all" mechanism is missing: for unlisted senders the default result is neutral (RFC 7208 §4.7), as with ?all. No protection against spoofing.'],
     'spf_via_redirect' => ['it' => 'Policy SPF risolta tramite redirect a %s. Il meccanismo "all" non va aggiunto nel record locale, perché il redirect delega l\'intera policy al target.',
                            'en' => 'SPF policy resolved through a redirect to %s. Do not add "all" to the local record: the redirect delegates the whole policy to the target.'],
 
@@ -164,12 +174,30 @@ const MSG = [
     'dmarc_cname_no_record' => ['it' => 'Il CNAME punta a %s ma non restituisce alcun record v=DMARC1 valido.', 'en' => 'The CNAME points to %s but no valid v=DMARC1 record is returned.'],
     'dmarc_none'     => ['it' => 'Nessun record DMARC trovato (né TXT né CNAME su _dmarc).', 'en' => 'No DMARC record found (neither TXT nor CNAME on _dmarc).'],
     'dmarc_multiple' => ['it' => 'Più record DMARC presenti. RFC 7489 prevede un solo record, gli MTA ignoreranno tutti.', 'en' => 'Multiple DMARC records found. RFC 7489 allows a single record, MTAs will ignore all of them.'],
-    'dmarc_p_invalid' => ['it' => 'Tag p= mancante o non valido (deve essere none|quarantine|reject).', 'en' => 'Tag p= missing or invalid (must be none|quarantine|reject).'],
     'dmarc_p_none'   => ['it' => 'Policy p=none: solo monitoring, NON blocca le mail di phishing. Pianifica passaggio a quarantine/reject.',
                          'en' => 'Policy p=none: monitoring only, it does NOT block phishing mail. Plan the move to quarantine/reject.'],
     'dmarc_p_quarantine' => ['it' => 'Policy p=quarantine: protezione media. Per il massimo, considera p=reject.', 'en' => 'Policy p=quarantine: medium protection. For the maximum, consider p=reject.'],
-    'dmarc_pct'      => ['it' => 'pct=%d: la policy si applica solo al %d%% dei messaggi non allineati.', 'en' => 'pct=%d: the policy applies to only %d%% of non-aligned messages.'],
+    'dmarc_pct'      => ['it' => 'pct=%d è un tag di RFC 7489 rimosso da RFC 9989: i destinatari aggiornati lo ignorano e applicano la policy a tutti i messaggi, quelli RFC 7489 solo al %d%%. Comportamento non uniforme: rimuovi pct.',
+                         'en' => 'pct=%d is an RFC 7489 tag removed by RFC 9989: up-to-date receivers ignore it and apply the policy to every message, RFC 7489 receivers only to %d%%. Inconsistent behaviour: remove pct.'],
+    'dmarc_test_mode' => ['it' => 't=y (modalità test, RFC 9989 §4.7): il dominio chiede ai destinatari di non applicare la policy pubblicata ma quella di un livello inferiore (%s -> %s). La disposizione finale resta a discrezione del destinatario.',
+                          'en' => 't=y (test mode, RFC 9989 §4.7): the domain asks receivers not to apply the published policy but the one a level lower (%s -> %s). The final disposition is up to the receiver.'],
+    'dmarc_exists_unknown' => ['it' => 'Errore DNS nel verificare se %s esiste: la policy applicabile è %s=%s se esiste, %s=%s se non esiste. Policy non determinabile, riprova.',
+                               'en' => 'DNS error while checking whether %s exists: the applicable policy is %s=%s if it exists, %s=%s if it does not. Policy undetermined, retry.'],
+    'dmarc_inherited_bad' => ['it' => '_dmarc.%s non ha un record proprio: si usa il record di _dmarc.%s (DNS Tree Walk, RFC 9989), che però non è valido (vedi sopra).',
+                              'en' => '_dmarc.%s has no record of its own: the record of _dmarc.%s is used (DNS Tree Walk, RFC 9989), but it is invalid (see above).'],
     'dmarc_no_rua'   => ['it' => 'Manca il tag rua=, non riceverai i report aggregati, impossibile monitorare.', 'en' => 'Tag rua= is missing: you will not receive aggregate reports, monitoring is impossible.'],
+    'dmarc_inherited' => ['it' => '_dmarc.%s non ha un record proprio: si applica la policy ereditata da _dmarc.%s (DNS Tree Walk, RFC 9989), tag %s=%s.',
+                          'en' => '_dmarc.%s has no record of its own: the policy inherited from _dmarc.%s applies (DNS Tree Walk, RFC 9989), tag %s=%s.'],
+    'dmarc_bad_version' => ['it' => 'Record ignorato su %s: il tag v= deve essere il primo e valere esattamente "DMARC1" (maiuscolo, RFC 9989 §4.7): %s',
+                            'en' => 'Record ignored on %s: the v= tag must come first and be exactly "DMARC1" (upper case, RFC 9989 §4.7): %s'],
+    'dmarc_tag_invalid' => ['it' => 'Valore non valido per %s=%s (ammessi: none, quarantine, reject).',
+                            'en' => 'Invalid value for %s=%s (allowed: none, quarantine, reject).'],
+    'dmarc_fallback_none' => ['it' => 'Record DMARC non valido ma con un rua valido: i destinatari lo trattano come p=none (RFC 9989 §4.10.1), quindi NESSUNA protezione effettiva.',
+                              'en' => 'Invalid DMARC record with a valid rua: receivers treat it as p=none (RFC 9989 §4.10.1), so there is NO effective protection.'],
+    'dmarc_not_applied' => ['it' => 'Record DMARC non valido e senza un URI rua valido: i destinatari non applicano DMARC (RFC 9989 §4.10.1).',
+                            'en' => 'Invalid DMARC record without a valid rua URI: receivers do not apply DMARC (RFC 9989 §4.10.1).'],
+    'dmarc_rua_invalid' => ['it' => 'Il tag rua non contiene alcun URI valido (es. mailto:report@dominio): nessun report verrà inviato.',
+                            'en' => 'The rua tag contains no valid URI (e.g. mailto:report@domain): no report will be sent.'],
     'dmarc_sp_inherit' => ['it' => 'sp= non specificato: i sottodomini ereditano da p=reject.', 'en' => 'sp= not set: subdomains inherit p=reject.'],
     'dmarc_strict'   => ['it' => 'Allineamento strict (adkim/aspf=s) attivo, più severo del default relaxed.', 'en' => 'Strict alignment (adkim/aspf=s) enabled, stricter than the relaxed default.'],
 
@@ -178,10 +206,7 @@ const MSG = [
     'dkim_revoked_used' => ['it' => 'Chiave REVOCATA (p= vuoto) ma il messaggio caricato è firmato proprio con questo selettore: la verifica DKIM fallisce presso i destinatari. Attiva un nuovo selettore sul server di invio o ripubblica la chiave.',
                             'en' => 'Key REVOKED (empty p=) but the uploaded message is signed with this very selector: DKIM verification fails at the recipients. Enable a new selector on the sending server or publish the key again.'],
     'dkim_testing'   => ['it' => 'Flag t=y: DKIM in modalità testing, i verifier devono ignorare i failure.', 'en' => 'Flag t=y: DKIM in testing mode, verifiers must ignore failures.'],
-    'dkim_weak'      => ['it' => 'Chiave RSA da %d bit: sotto i 1024 bit è deprecata e rifiutata da molti destinatari.', 'en' => '%d-bit RSA key: below 1024 bits it is deprecated and rejected by many receivers.'],
     'dkim_1024'      => ['it' => 'Chiave RSA da %d bit: funzionante ma 2048 raccomandato.', 'en' => '%d-bit RSA key: it works, but 2048 is recommended.'],
-    'dkim_weak_len'  => ['it' => 'Chiave probabilmente inferiore a 1024 bit (lunghezza base64 %d), deprecata.', 'en' => 'Key probably shorter than 1024 bits (base64 length %d), deprecated.'],
-    'dkim_1024_len'  => ['it' => 'Chiave di circa 1024 bit: funzionante ma 2048 raccomandato.', 'en' => 'Key of about 1024 bits: it works, but 2048 is recommended.'],
     'dkim_bad_key'   => ['it' => 'Il valore di p= non è base64 valido: la chiave non è utilizzabile.', 'en' => 'The value of p= is not valid base64: the key cannot be used.'],
     'dkim_cname_no_key' => ['it' => 'CNAME presente ma nessuna chiave DKIM pubblicata sul target. Normale per il selettore inattivo di Microsoft 365 (verrà popolato alla prossima rotazione).',
                             'en' => 'CNAME present but no DKIM key is published at the target. Normal for the inactive Microsoft 365 selector (it gets populated at the next rotation).'],
@@ -192,6 +217,22 @@ const MSG = [
                           'en' => '%d DKIM queries got no answer from the resolver: the selector list may be incomplete.'],
     'dkim_ovh_hint'  => ['it' => 'Posta gestita da OVHcloud: i selettori DKIM di OVHcloud contengono l\'ID del servizio e non si possono indovinare (MX Plan: ovhmo<ID>-selector1/2 · Email Pro: ovhemp<ID>-selector1/2 · Exchange: ovhex<ID>-selector1/2). Copia i nomi dalla zona DNS o dallo Spazio Cliente (es. ovhemp1100299-selector1) nei selettori DKIM custom, oppure carica un .eml inviato a un destinatario esterno.',
                          'en' => 'Mail hosted by OVHcloud: OVHcloud DKIM selectors contain the service ID and cannot be guessed (MX Plan: ovhmo<ID>-selector1/2 · Email Pro: ovhemp<ID>-selector1/2 · Exchange: ovhex<ID>-selector1/2). Copy the names from the DNS zone or the Control Panel (e.g. ovhemp1100299-selector1) into the custom DKIM selectors, or upload an .eml sent to an external recipient.'],
+    'dkim_ed25519_len' => ['it' => 'Chiave Ed25519 non valida: p= decodifica %d byte invece dei 32 previsti (RFC 8463 §4). La chiave non è utilizzabile.',
+                           'en' => 'Invalid Ed25519 key: p= decodes to %d bytes instead of the required 32 (RFC 8463 §4). The key cannot be used.'],
+    'dkim_rsa_unreadable' => ['it' => 'Chiave RSA non leggibile: p= non contiene una chiave pubblica RSA valida (né SubjectPublicKeyInfo né PKCS#1). La chiave non è utilizzabile.',
+                              'en' => 'Unreadable RSA key: p= holds no valid RSA public key (neither SubjectPublicKeyInfo nor PKCS#1). The key cannot be used.'],
+    'dkim_invalid_used' => ['it' => 'Il messaggio caricato è firmato con questo selettore ma la chiave pubblicata non è utilizzabile: la verifica DKIM fallisce presso i destinatari.',
+                            'en' => 'The uploaded message is signed with this selector but the published key cannot be used: DKIM verification fails at the receivers.'],
+    'dkim_record_invalid' => ['it' => 'Record DKIM non valido (RFC 6376 §3.6.1): %s. Il record viene ignorato dai verificatori.',
+                              'en' => 'Invalid DKIM record (RFC 6376 §3.6.1): %s. Verifiers ignore the record.'],
+    'dkim_r_dup'     => ['it' => 'tag "%s" ripetuto (RFC 6376 §3.2: l\'intera lista di tag non è valida)', 'en' => 'tag "%s" repeated (RFC 6376 §3.2: the whole tag list is invalid)'],
+    'dkim_r_version' => ['it' => 'v= deve essere il primo tag e valere esattamente "DKIM1"', 'en' => 'v= must be the first tag and exactly "DKIM1"'],
+    'dkim_r_ktype'   => ['it' => 'tipo di chiave k=%s non supportato (ammessi: rsa, ed25519)', 'en' => 'unsupported key type k=%s (allowed: rsa, ed25519)'],
+    'dkim_rsa_short' => ['it' => 'Chiave RSA da %d bit: sotto i 1024 bit le firme non vanno considerate valide (RFC 8301 §3.2). La chiave non è utilizzabile.',
+                         'en' => '%d-bit RSA key: signatures with RSA keys under 1024 bits must not be considered valid (RFC 8301 §3.2). The key cannot be used.'],
+    'dkim_selectors_omitted' => ['it' => '%d selettori oltre il limite di %d non sono stati verificati: l\'assenza di chiavi non è conclusiva.',
+                                 'en' => '%d selectors beyond the limit of %d were not checked: the absence of keys is not conclusive.'],
+    'err_eml_b64'    => ['it' => 'eml_b64 non è base64 valido.', 'en' => 'eml_b64 is not valid base64.'],
     'dkim_no_active' => ['it' => 'Selettori trovati, ma nessuno ha una chiave attiva (revocata o non pubblicata).', 'en' => 'Selectors found, but none has an active key (revoked or not published).'],
 ];
 
@@ -221,7 +262,7 @@ function pick_lang($explicit): string {
 // ---------- UTILS ----------
 function bail(int $code, string $msg, array $extra = []): void {
     http_response_code($code);
-    echo json_encode(['error' => $msg] + $extra, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    echo json_encode(['error' => $msg] + $extra, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
@@ -232,7 +273,8 @@ function ends_with(string $s, string $suffix): bool {
 
 function is_valid_domain(string $d): bool {
     if (strlen($d) > 253) return false;
-    return (bool)preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i', $d);
+    // last label: letters, or an IDNA A-label (xn--...) such as xn--p1ai (RFC 5890 §2.3.2.1)
+    return (bool)preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i', $d);
 }
 
 /**
@@ -242,7 +284,7 @@ function is_valid_domain(string $d): bool {
  */
 function is_valid_dns_name(string $d): bool {
     if (strlen($d) > 253) return false;
-    return (bool)preg_match('/^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z]{2,63}$/i', $d);
+    return (bool)preg_match('/^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i', $d);
 }
 
 /**
@@ -452,7 +494,8 @@ function spf_count_lookups(string $resolver, string $record, array $path, int $d
     foreach ($tokens as $t) {
         if ($t === '') continue;
         $bare = strtolower(ltrim($t, '+-~?'));
-        if ($bare === 'all') { $hasAll = true; continue; }
+        // RFC 7208 §5.1: "all" matches every IP, evaluation never goes past it
+        if ($bare === 'all') { $hasAll = true; break; }
         // a, a:host, a/24, a:host/24 (same for mx), ptr, ptr:host, exists:host
         if (preg_match('/^(a|mx)([:\/].*)?$/', $bare) || preg_match('/^ptr(:.*)?$/', $bare) || strpos($bare, 'exists:') === 0) {
             $n++;
@@ -539,7 +582,7 @@ function analyze_spf(string $resolver, string $domain): array {
     $chain          = [];
     $visited        = [strtolower($domain) => true];
     $hasRedirect    = false;
-    $maxDepth       = 5;
+    $maxDepth       = 10;   // RFC 7208 §4.6.4: redirect= counts toward the 10-lookup limit
 
     for ($depth = 0; $depth <= $maxDepth; $depth++) {
         $tokens = preg_split('/\s+/', trim($currentRec)) ?: [];
@@ -548,6 +591,7 @@ function analyze_spf(string $resolver, string $domain): array {
         $localAll      = null;
         $localRedirect = null;
         $currentRecMechs = [];
+        $afterAll      = []; // mechanisms after the first "all": never evaluated
 
         foreach ($tokens as $t) {
             if ($t === '') continue;
@@ -555,8 +599,15 @@ function analyze_spf(string $resolver, string $domain): array {
             $bare  = ltrim($t, '+-~?');
             $lower = strtolower($bare);
 
+            if ($localAll !== null) {
+                // modifiers (name=value) are not evaluated in order, mechanisms are
+                if (!preg_match('/^[a-z][a-z0-9_.\-]*=/i', $bare)) $afterAll[] = $t;
+                continue;
+            }
             if ($lower === 'all') {
+                // RFC 7208 §5.1: the FIRST "all" matches any IP and ends the evaluation
                 $localAll = ($t[0] === '+' || $t[0] === '-' || $t[0] === '~' || $t[0] === '?') ? $t[0] : '+';
+                continue;
             }
             if (preg_match('/^redirect=(.+)$/i', $bare, $m)) {
                 $localRedirect = rtrim(strtolower($m[1]), '.');
@@ -565,6 +616,10 @@ function analyze_spf(string $resolver, string $domain): array {
 
         if ($depth === 0) $localMechs = $currentRecMechs;
         $effectiveMechs = $currentRecMechs;
+
+        if ($afterAll) {
+            $res['issues'][] = ['level'=>'warning','msg'=>t('spf_after_all', implode(' ', $afterAll))];
+        }
 
         // "all" found: this is the effective record
         if ($localAll !== null) {
@@ -667,10 +722,123 @@ function analyze_spf(string $resolver, string $domain): array {
 }
 
 // ---------- DMARC ----------
+/**
+ * The single valid DMARC record of a TXT answer (RFC 9989 §4.10 steps 2/6):
+ * records not starting with v=DMARC1 are ignored, several records = none.
+ */
+function dmarc_valid_record(array $q): ?string {
+    $recs = array_values(array_filter(txt_values($q), 'dmarc_record_valid'));
+    return count($recs) === 1 ? $recs[0] : null;
+}
+
+/**
+ * True for a valid DMARC record (RFC 9989 §4.7-4.8): the FIRST tag must be
+ * v=DMARC1, value case-sensitive and exact (DMARC10, dmarc1 are invalid);
+ * whitespace (SP/HTAB) is allowed around "=". Used for direct, CNAME-delegated
+ * and tree-walk records alike.
+ */
+function dmarc_record_valid(string $txt): bool {
+    $first = trim(explode(';', $txt, 2)[0], " \t");
+    return (bool)preg_match('/^[vV][ \t]*=[ \t]*DMARC1$/', $first);
+}
+
+/** True for a TXT that is meant as a DMARC record (valid or not): used only for diagnostics. */
+function dmarc_record_like(string $txt): bool {
+    return (bool)preg_match('/^[ \t]*v[ \t]*=[ \t]*dmarc/i', $txt);
+}
+
+/** True when the rua tag holds at least one valid URI (scheme:..., mailto: needs an address). */
+function dmarc_rua_valid(string $rua): bool {
+    foreach (explode(',', $rua) as $u) {
+        $u = trim(preg_replace('/!\d+[kmgt]?$/i', '', trim($u)));   // drop the optional size limit
+        if (!preg_match('/^([a-z][a-z0-9+.\-]*):(\S+)$/i', $u, $m)) continue;
+        // mailto: needs a real address local@domain (RFC 6068 §2), "mailto:@" is not one
+        if (strtolower($m[1]) === 'mailto' && !preg_match('/^[^@\s?]+@[^@\s?]+(\?.*)?$/', $m[2])) continue;
+        return true;
+    }
+    return false;
+}
+
+function dmarc_parse_tags(string $record): array {
+    $tags = [];
+    foreach (explode(';', $record) as $part) {
+        $part = trim($part);
+        if ($part === '' || strpos($part, '=') === false) continue;
+        [$k, $v] = array_map('trim', explode('=', $part, 2));
+        $tags[strtolower($k)] = $v;
+    }
+    return $tags;
+}
+
+/**
+ * DNS Tree Walk (RFC 9989 §4.10). Queries _dmarc.<name> from $start upwards:
+ * a name with 8 or more labels is first shortened to 7 labels, then one label
+ * is removed at a time down to the TLD. Stops at a record carrying psd=.
+ *
+ * @return array{records: array<string,string>, error: ?array}
+ *   records: domain => valid record, longest name first;
+ *   error:   [name, query] of the first temporary DNS failure (walk aborted)
+ */
+function dmarc_tree_walk(string $resolver, string $start): array {
+    $labels = explode('.', strtolower(rtrim($start, '.')));
+    $out = ['records' => [], 'error' => null];
+    $first = true;
+    while ($labels) {
+        $dom = implode('.', $labels);
+        $q = dig_query($resolver, 'TXT', '_dmarc.'.$dom);
+        if (!$q['ok']) { $out['error'] = ['_dmarc.'.$dom, $q]; return $out; }
+        $rec = dmarc_valid_record($q);
+        if ($rec !== null) {
+            $out['records'][$dom] = $rec;
+            // RFC 9989 §4.10 steps 2/6: stop only on psd=y or psd=n (psd=u continues)
+            $psd = strtolower(dmarc_parse_tags($rec)['psd'] ?? '');
+            if ($psd === 'y' || $psd === 'n') return $out;
+        }
+        // step 4: 8+ labels -> keep the right-most 7, otherwise drop one label
+        if ($first && count($labels) >= 8) $labels = array_slice($labels, -7);
+        else array_shift($labels);
+        $first = false;
+    }
+    return $out;
+}
+
+/**
+ * Organizational Domain of $domain (RFC 9989 §4.10.2), from a tree walk that
+ * starts at $domain itself:
+ *   1. a record with psd=n             -> that domain
+ *   2. a record with psd=y (not $domain) -> the domain one label below it
+ *   3. otherwise the record with the fewest labels
+ *   none of the above                  -> $domain itself
+ * Returns null when a temporary DNS error makes it undeterminable.
+ */
+function dmarc_org_domain(string $resolver, string $domain): ?string {
+    static $cache = [];
+    $domain = strtolower(rtrim($domain, '.'));
+    if (array_key_exists($domain, $cache)) return $cache[$domain];
+    $w = dmarc_tree_walk($resolver, $domain);
+    if ($w['error'] !== null) return $cache[$domain] = null;
+    $org = $domain;
+    $fewest = null;
+    foreach ($w['records'] as $dom => $rec) {           // longest name first
+        $psd = strtolower(dmarc_parse_tags($rec)['psd'] ?? '');
+        if ($psd === 'n') { $fewest = null; $org = $dom; break; }
+        if ($psd === 'y' && $dom !== $domain) {
+            $below = substr($domain, 0, -strlen('.'.$dom));
+            $parts = explode('.', $below);
+            $fewest = null;
+            $org = end($parts).'.'.$dom;
+            break;
+        }
+        $fewest = $dom;
+    }
+    if ($fewest !== null) $org = $fewest;
+    return $cache[$domain] = $org;
+}
+
 // A single TXT query with the full answer section tells a valid delegation
 // (`_dmarc CNAME -> TXT at the target`) from a real RFC 1034 conflict
 // (CNAME + TXT on the same owner).
-function analyze_dmarc(string $resolver, string $domain): array {
+function analyze_dmarc(string $resolver, string $domain, ?bool $domainExists = true): array {
     $name   = '_dmarc.'.$domain;
     $nameLc = strtolower($name);
 
@@ -679,8 +847,15 @@ function analyze_dmarc(string $resolver, string $domain): array {
         'cname'      => [],
         'txt_all'    => [],
         'records'    => [],
-        'managed_by' => null,
+        'managed_by' => null,   // txt | cname | both | inherited
         'tags'       => [],
+        'policy_domain' => null,   // domain whose _dmarc record applies
+        'inherited'     => false,  // true when found by the DNS Tree Walk
+        'policy'        => null,   // applicable policy for $domain
+        'policy_tag'    => null,   // p | sp | np | fallback (invalid record, acts as p=none)
+        'applied'       => null,   // false: invalid record without valid rua -> DMARC not applied
+        'test_mode'     => false,  // t=y: receivers asked to apply the policy one level lower
+        'policy_effective' => null, // policy after t=y (one level lower), else = policy
         'issues'     => [],
         'status'     => 'unknown',
     ];
@@ -708,64 +883,164 @@ function analyze_dmarc(string $resolver, string $domain): array {
     }
 
     $hasCname      = $cnameTarget !== null;
-    $isDmarc       = function ($r) { return stripos($r, 'v=DMARC1') === 0; };
-    $dmarcDirect   = array_values(array_filter($txtDirect,   $isDmarc));
-    $dmarcResolved = array_values(array_filter($txtResolved, $isDmarc));
+    // records meant as DMARC (valid or not) are kept for the diagnosis
+    $dmarcDirect   = array_values(array_filter($txtDirect,   'dmarc_record_like'));
+    $dmarcResolved = array_values(array_filter($txtResolved, 'dmarc_record_like'));
 
     $res['cname']   = $hasCname ? [$cnameTarget] : [];
     $res['txt_all'] = $rawTxtAll;
 
+    $local = [];   // local candidate records
     if ($hasCname && count($dmarcDirect) > 0) {
         // REAL RFC 1034 conflict: CNAME and TXT on the same owner
         $res['managed_by']        = 'both';
         $res['cname_target']      = $cnameTarget;
         $res['cname_resolved_txt']= $txtResolved;
-        $res['records']           = array_merge($dmarcDirect, $dmarcResolved);
         $res['issues'][]          = ['level'=>'critical','msg'=>t('dmarc_conflict')];
-        $dmarc = $res['records'];
+        $local = array_merge($dmarcDirect, $dmarcResolved);
     } elseif ($hasCname) {
         // CNAME -> TXT at the target: VALID configuration (delegated DMARC)
         $res['managed_by']         = 'cname';
         $res['cname_target']       = $cnameTarget;
         $res['cname_resolved_txt'] = $txtResolved;
-        $res['records']            = $dmarcResolved;
-        if (!$dmarcResolved) {
+        $local = $dmarcResolved;
+        if (!array_filter($dmarcResolved, 'dmarc_record_valid')) {
             $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_cname_no_record', $cnameTarget)];
         }
-        $dmarc = $dmarcResolved;
     } elseif ($dmarcDirect) {
         $res['managed_by'] = 'txt';
-        $res['records']    = $dmarcDirect;
-        $dmarc             = $dmarcDirect;
-    } else {
-        $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_none')];
-        $res['status']   = 'critical';
-        return $res;
+        $local = $dmarcDirect;
     }
 
-    if (count($dmarc) > 1) {
+    // local diagnosis: wrong version, several records
+    $validLocal = array_values(array_filter($local, 'dmarc_record_valid'));
+    foreach ($local as $r) {
+        if (!dmarc_record_valid($r)) $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_bad_version', $name, $r)];
+    }
+    if (count($validLocal) > 1) {
+        // RFC 9989 §4.10 step 2: several records are all discarded
         $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_multiple')];
     }
 
-    if (count($dmarc) >= 1) {
-        $tags = [];
-        foreach (explode(';', $dmarc[0]) as $part) {
-            $part = trim($part);
-            if ($part === '' || strpos($part, '=') === false) continue;
-            [$k,$v] = array_map('trim', explode('=', $part, 2));
-            $tags[strtolower($k)] = $v;
+    if (count($validLocal) === 1) {
+        $res['records'] = $validLocal;
+        $dmarc          = $validLocal;
+    } else {
+        // No usable record on the Author Domain: the local defects stay in the
+        // diagnosis, the applicable policy is searched with the DNS Tree Walk
+        // (RFC 9989 §4.10.1) towards the Organizational Domain / PSD record.
+        if ($local) $res['local_records'] = $local;
+        $labels = explode('.', strtolower($domain));
+        $start  = count($labels) > 8 ? implode('.', array_slice($labels, -7)) : implode('.', array_slice($labels, 1));
+        $walk   = $start !== '' ? dmarc_tree_walk($resolver, $start) : ['records' => [], 'error' => null];
+        if ($walk['error'] !== null) {
+            // temporary error: not the same thing as "no record". Status stays
+            // unknown unless the LOCAL record already had a critical defect.
+            $localCritical = worst_status($res['issues']) === 'critical';
+            $res['issues'][] = dns_fail_issue($walk['error'][0], $walk['error'][1]);
+            $res['status'] = $localCritical ? 'critical' : 'unknown';
+            return $res;
         }
+        $org = dmarc_org_domain($resolver, $domain);
+        if ($org === null) {
+            $res['issues'][] = ['level'=>'critical','msg'=>t('dns_error', '_dmarc', dns_reason('timeout'))];
+            return $res;
+        }
+        // preference: Organizational Domain record, then PSD record (psd=y)
+        $src = null;
+        if (isset($walk['records'][$org])) {
+            $src = $org;
+        } else {
+            foreach ($walk['records'] as $dom => $rec) {
+                if (strtolower(dmarc_parse_tags($rec)['psd'] ?? '') === 'y') { $src = $dom; break; }
+            }
+        }
+        if ($src === null) {
+            if (worst_status($res['issues']) !== 'critical') {
+                $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_none')];
+            }
+            $res['status'] = 'critical';
+            return $res;
+        }
+        // cname / both keep their badge (and the conflict alert); otherwise inherited
+        if ($res['managed_by'] === null || $res['managed_by'] === 'txt') $res['managed_by'] = 'inherited';
+        $res['inherited']     = true;
+        $res['policy_domain'] = $src;
+        $res['policy_name']   = '_dmarc.'.$src;
+        $res['org_domain']    = $org;
+        $res['records']       = [$walk['records'][$src]];
+        $dmarc                = $res['records'];
+    }
+
+    if (count($dmarc) >= 1) {
+        $tags = dmarc_parse_tags($dmarc[0]);
         $res['tags'] = $tags;
 
         $p     = strtolower($tags['p']  ?? '');
         $sp    = strtolower($tags['sp'] ?? '');
-        $pct   = isset($tags['pct']) ? (int)$tags['pct'] : 100;
+        $np    = strtolower($tags['np'] ?? '');
+
         $rua   = $tags['rua'] ?? '';
+        $okVal = ['none','quarantine','reject'];
+
+        // RFC 9989 §4.10.1: no valid p, or an invalid sp/np, makes the record
+        // unusable: with a valid rua the receiver acts as if p=none, without
+        // one it applies no DMARC at all. Checked BEFORE choosing the tag.
+        $bad = [];
+        if (!in_array($p, $okVal, true))                $bad[] = ['p',  $tags['p']  ?? ''];
+        if (isset($tags['sp']) && !in_array($sp, $okVal, true)) $bad[] = ['sp', $tags['sp']];
+        if (isset($tags['np']) && !in_array($np, $okVal, true)) $bad[] = ['np', $tags['np']];
+
+        if (!$res['inherited']) $res['policy_domain'] = $res['policy_domain'] ?? strtolower($domain);
+        if ($bad) {
+            foreach ($bad as [$k, $v]) $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_tag_invalid', $k, $v)];
+            if (dmarc_rua_valid($rua)) {
+                $tag = 'fallback';
+                $res['policy'] = 'none';
+                $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_fallback_none')];
+            } else {
+                $tag = null;
+                $res['policy'] = null;
+                $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_not_applied')];
+            }
+        } else {
+            // own record -> p; inherited -> sp if the domain exists, np if it
+            // does not (np falls back to sp), then p
+            $tagExists  = $sp !== '' ? 'sp' : 'p';
+            $tagMissing = $np !== '' ? 'np' : ($sp !== '' ? 'sp' : 'p');
+            if (!$res['inherited'])         $tag = 'p';
+            elseif ($domainExists === true) $tag = $tagExists;
+            elseif ($domainExists === false) $tag = $tagMissing;
+            elseif (strtolower($tags[$tagExists]) === strtolower($tags[$tagMissing])) $tag = $tagExists; // same either way
+            else                            $tag = null;   // existence unknown and sp/np disagree
+            $res['policy'] = $tag !== null ? strtolower($tags[$tag]) : null;
+            if ($tag === null) {
+                $res['undetermined'] = true;
+                $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_exists_unknown', $domain, $tagExists, $tags[$tagExists], $tagMissing, $tags[$tagMissing])];
+            }
+        }
+        $res['policy_tag'] = $tag;
+        $res['applied']    = !empty($res['undetermined']) ? null : $res['policy'] !== null;
+        if ($res['inherited'] && empty($res['undetermined'])) {
+            $res['issues'][] = $bad
+                ? ['level'=>'info','msg'=>t('dmarc_inherited_bad', $domain, $res['policy_domain'])]
+                : ['level'=>'info','msg'=>t('dmarc_inherited', $domain, $res['policy_domain'], $tag, $res['policy'])];
+        }
+        // t=y (RFC 9989 §4.7): receivers are asked to apply the policy one level lower
+        $res['test_mode'] = strtolower($tags['t'] ?? 'n') === 'y';
+        $res['policy_effective'] = $res['policy'];
+        if ($res['test_mode'] && $res['policy'] !== null) {
+            $lower = ['reject' => 'quarantine', 'quarantine' => 'none', 'none' => 'none'][$res['policy']];
+            $res['policy_effective'] = $lower;
+            $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_test_mode', $res['policy'], $lower)];
+        }
+        $p = (string)$res['policy']; // the checks below judge the policy that applies here
+        $pct   = isset($tags['pct']) ? (int)$tags['pct'] : 100;
         $adkim = strtolower($tags['adkim'] ?? 'r');
         $aspf  = strtolower($tags['aspf']  ?? 'r');
 
-        if (!in_array($p, ['none','quarantine','reject'], true)) {
-            $res['issues'][] = ['level'=>'critical','msg'=>t('dmarc_p_invalid')];
+        if ($bad) {
+            // already reported above (invalid tag + fallback / not applied)
         } elseif ($p === 'none') {
             $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_p_none')];
         } elseif ($p === 'quarantine') {
@@ -776,8 +1051,10 @@ function analyze_dmarc(string $resolver, string $domain): array {
         }
         if ($rua === '') {
             $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_no_rua')];
+        } elseif (!dmarc_rua_valid($rua)) {
+            $res['issues'][] = ['level'=>'warning','msg'=>t('dmarc_rua_invalid')];
         }
-        if ($sp === '' && $p === 'reject') {
+        if (!$bad && !$res['inherited'] && $sp === '' && $p === 'reject') {
             $res['issues'][] = ['level'=>'info','msg'=>t('dmarc_sp_inherit')];
         }
         if ($adkim === 's' || $aspf === 's') {
@@ -786,38 +1063,123 @@ function analyze_dmarc(string $resolver, string $domain): array {
     }
 
     $res['status'] = worst_status($res['issues']);
+    // policy not determinable: never "ok"
+    if (!empty($res['undetermined']) && $res['status'] !== 'critical') $res['status'] = 'unknown';
     return $res;
 }
 
 // ---------- DKIM ----------
 /**
- * Parses a TXT value as a DKIM key record. Returns the tag map, or null when
- * the text is not a DKIM record (a p= tag is mandatory; v=, when present,
- * must be DKIM1). This keeps SPF/DMARC/verification strings published by a
- * wildcard from being reported as keys.
+ * Parses a TXT value as a DKIM key record (RFC 6376 §3.6.1).
+ * Returns null when the text is not meant as a DKIM record (no p= tag, or a
+ * v= of another protocol such as v=spf1): this keeps SPF/DMARC/verification
+ * strings published by a wildcard from being reported as keys.
+ * Otherwise returns the tag map; $tags['_invalid'] holds the reason when the
+ * record is malformed and verifiers would ignore it:
+ *   - a tag repeated (RFC 6376 §3.2: the whole tag list is invalid)
+ *   - v= not the first tag, or not exactly "DKIM1" (case-sensitive)
+ *   - k= other than rsa / ed25519
  */
 function parse_dkim_record(string $txt): ?array {
-    $tags = [];
+    $tags = []; $order = []; $dup = null;
     foreach (explode(';', $txt) as $part) {
         $part = trim($part);
         if ($part === '' || strpos($part, '=') === false) continue;
         [$k, $v] = array_map('trim', explode('=', $part, 2));
-        $tags[strtolower($k)] = $v;
+        $k = strtolower($k);
+        if (array_key_exists($k, $tags) && $dup === null) $dup = $k;
+        $tags[$k] = $v;
+        $order[] = $k;
     }
     if (!array_key_exists('p', $tags)) return null;
-    if (isset($tags['v']) && strcasecmp($tags['v'], 'DKIM1') !== 0) return null;
+    if (isset($tags['v']) && strcasecmp($tags['v'], 'DKIM1') !== 0) return null;   // another protocol
     $tags['p'] = (string)preg_replace('/\s+/', '', $tags['p']);
+
+    $why = null;
+    if ($dup !== null) {
+        $why = t('dkim_r_dup', $dup);
+    } elseif (isset($tags['v']) && ($order[0] !== 'v' || $tags['v'] !== 'DKIM1')) {
+        $why = t('dkim_r_version');
+    } elseif (!in_array(strtolower($tags['k'] ?? 'rsa'), ['rsa', 'ed25519'], true)) {
+        $why = t('dkim_r_ktype', $tags['k']);
+    }
+    if ($why !== null) $tags['_invalid'] = $why;
     return $tags;
 }
 
-/** Real size in bits of an RSA public key (p= value), or null if it cannot be read. */
-function dkim_rsa_bits(string $p): ?int {
-    if (!function_exists('openssl_pkey_get_public')) return null;
-    $pem = "-----BEGIN PUBLIC KEY-----\n".chunk_split($p, 64, "\n")."-----END PUBLIC KEY-----\n";
-    $key = @openssl_pkey_get_public($pem);
-    if ($key === false) return null;
-    $det = openssl_pkey_get_details($key);
-    return (is_array($det) && isset($det['bits'])) ? (int)$det['bits'] : null;
+/**
+ * Minimal DER reader: element at $off -> [tag, contents, next offset], or null.
+ * Definite lengths only (DER), bounded by the buffer.
+ */
+function der_read(string $buf, int $off): ?array {
+    $n = strlen($buf);
+    if ($off + 2 > $n) return null;
+    $tag = ord($buf[$off]);
+    $len = ord($buf[$off + 1]);
+    $p = $off + 2;
+    if ($len & 0x80) {
+        $cnt = $len & 0x7f;
+        if ($cnt < 1 || $cnt > 4 || $p + $cnt > $n) return null;
+        if (ord($buf[$p]) === 0) return null;                 // DER: no leading zero length octet
+        $len = 0;
+        for ($i = 0; $i < $cnt; $i++) $len = ($len << 8) | ord($buf[$p + $i]);
+        if ($len < 0x80) return null;                         // DER: short form was required
+        $p += $cnt;
+    }
+    if ($p + $len > $n) return null;
+    return [$tag, substr($buf, $p, $len), $p + $len];
+}
+
+/** RSAPublicKey ::= SEQUENCE { modulus INTEGER, publicExponent INTEGER } -> modulus bits, or null. */
+function der_rsa_public_key(string $der): ?int {
+    $seq = der_read($der, 0);
+    if ($seq === null || $seq[0] !== 0x30 || $seq[2] !== strlen($der)) return null;
+    $nEl = der_read($seq[1], 0);
+    if ($nEl === null || $nEl[0] !== 0x02) return null;
+    $eEl = der_read($seq[1], $nEl[2]);
+    if ($eEl === null || $eEl[0] !== 0x02 || $eEl[2] !== strlen($seq[1])) return null;
+    foreach ([$nEl[1], $eEl[1]] as $int) {
+        if ($int === '' || ord($int[0]) & 0x80) return null;                       // empty or negative
+        if (strlen($int) > 1 && $int[0] === "\0" && !(ord($int[1]) & 0x80)) return null; // DER: minimal INTEGER
+    }
+    $mod = ltrim($nEl[1], "\0");
+    $exp = ltrim($eEl[1], "\0");
+    if ($mod === '' || $exp === '') return null;                                   // zero
+    if (!(ord(substr($mod, -1)) & 1) || !(ord(substr($exp, -1)) & 1)) return null;   // n and e are odd
+    // RFC 8017 §3.1: e is an integer between 3 and n - 1 (e odd, n odd: e < n suffices)
+    if (strlen($exp) === 1 && ord($exp) < 3) return null;
+    if (strlen($exp) > strlen($mod) || (strlen($exp) === strlen($mod) && strcmp($exp, $mod) >= 0)) return null;
+    return (strlen($mod) - 1) * 8 + strlen(decbin(ord($mod[0])));
+}
+
+/**
+ * Real size in bits of an RSA public key (p= value), with a pure-PHP DER
+ * parser (no OpenSSL needed, same result on every server). Supported
+ * formats, each verified explicitly:
+ *   1. SubjectPublicKeyInfo with the rsaEncryption OID (the usual DKIM format)
+ *   2. PKCS#1 RSAPublicKey
+ * @return int|false  modulus bits, or false when p= is no readable RSA key
+ */
+function dkim_rsa_bits(string $p) {
+    $der = base64_decode($p, true);
+    if ($der === false || $der === '') return false;
+    $spki = der_read($der, 0);
+    if ($spki !== null && $spki[0] === 0x30 && $spki[2] === strlen($der)) {
+        $algo = der_read($spki[1], 0);
+        // RFC 3279 §2.3.1: AlgorithmIdentifier = rsaEncryption OID + parameters that MUST be NULL
+        if ($algo !== null && $algo[0] === 0x30 && $algo[1] === "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00") {
+            $oid  = der_read($algo[1], 0);
+            $bits = der_read($spki[1], $algo[2]);
+            if ($oid !== null && $oid[0] === 0x06 && $oid[1] === "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01"
+                && $bits !== null && $bits[0] === 0x03 && $bits[2] === strlen($spki[1])
+                && $bits[1] !== '' && $bits[1][0] === "\0") {
+                $r = der_rsa_public_key(substr($bits[1], 1));
+                if ($r !== null) return $r;
+            }
+        }
+    }
+    $r = der_rsa_public_key($der);   // PKCS#1
+    return $r !== null ? $r : false;
 }
 
 /** One selector lookup: CNAME on the name itself + TXT values (direct or via CNAME). */
@@ -830,7 +1192,7 @@ function dkim_lookup(string $resolver, string $name): array {
         if ($r['type'] === 'CNAME' && $r['owner'] === $nameLc) $cname[] = $r['rdata'];
         elseif ($r['type'] === 'TXT') $txt[] = txt_value($r['rdata']);
     }
-    return ['ok' => $q['ok'], 'cname' => $cname, 'txt' => $txt];
+    return ['ok' => $q['ok'], 'error' => $q['error'], 'cname' => $cname, 'txt' => $txt];
 }
 
 /**
@@ -841,6 +1203,7 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
     $found = [];
     $issues = [];
     $errors = 0;
+    $lookupErrors = [];
     $done = 0;
     $wildcard = []; // domain => fingerprint of the wildcard answer, or null
 
@@ -864,7 +1227,12 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
 
         $name = $s.'._domainkey.'.$d;
         $lk = dkim_lookup($resolver, $name);
-        if (!$lk['ok']) { $errors++; continue; }
+        if (!$lk['ok']) {
+            // kept per selector: "no key" and "DNS error" are different results
+            $errors++;
+            $lookupErrors[] = ['selector' => $s, 'domain' => $d, 'error' => dns_reason($lk['error'])];
+            continue;
+        }
         if (!$lk['txt'] && !$lk['cname']) continue;
         if ($wildcard[$d] !== null && json_encode([$lk['cname'], $lk['txt']]) === $wildcard[$d]) continue;
 
@@ -882,15 +1250,26 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
             'name'     => $name,
             'cname'    => $lk['cname'],
             'txt'      => $lk['txt'],
-            'state'    => 'no_key',   // active | testing | revoked | no_key
+            'state'    => 'no_key',   // active | testing | revoked | invalid | no_key
             'issues'   => [],
         ];
 
         if ($tags !== null) {
             $entry['tags'] = $tags;
+            unset($entry['tags']['_invalid']);
             $ktype = strtolower($tags['k'] ?? 'rsa');
             $entry['key_type'] = $ktype;
 
+            $used = isset($usedByEml[strtolower($s).'|'.$d]);
+            if (isset($tags['_invalid'])) {
+                // malformed record: ignored by verifiers, never a usable key
+                $entry['state'] = 'invalid';
+                $entry['issues'][] = ['level'=>$used ? 'critical' : 'warning','msg'=>t('dkim_record_invalid', $tags['_invalid'])];
+                if ($used) $entry['issues'][] = ['level'=>'critical','msg'=>t('dkim_invalid_used')];
+                unset($entry['tags']['_invalid']);
+                $found[] = $entry;
+                continue;
+            }
             if ($tags['p'] === '') {
                 // RFC 6376 §3.6.1: an empty p= means the key has been revoked
                 $entry['state'] = 'revoked';
@@ -899,28 +1278,45 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
                     ? ['level'=>'critical','msg'=>t('dkim_revoked_used')]
                     : ['level'=>'info','msg'=>t('dkim_revoked')];
             } else {
+                $raw  = base64_decode($tags['p'], true);
+                // a key that cannot be used is never "active": it is excluded from
+                // active_count and from the verdict on the uploaded message
+                $invalid = null;
+                if ($raw === false) {
+                    $invalid = t('dkim_bad_key');
+                } elseif ($ktype === 'ed25519' && strlen($raw) !== 32) {
+                    // RFC 8463 §4: the Ed25519 public key is exactly 32 bytes
+                    $invalid = t('dkim_ed25519_len', strlen($raw));
+                } elseif ($ktype !== 'ed25519') {
+                    $bits = dkim_rsa_bits($tags['p']);
+                    if ($bits === false) {
+                        // not a readable RSA key in any supported format
+                        $invalid = t('dkim_rsa_unreadable');
+                    } elseif ($bits < 1024) {
+                        // RFC 8301 §3.2: verifiers must not accept signatures with RSA < 1024 bit
+                        $invalid = t('dkim_rsa_short', $bits);
+                    }
+                }
+                if ($invalid !== null) {
+                    $entry['state'] = 'invalid';
+                    // critical when the uploaded message is signed with it, warning otherwise
+                    $entry['issues'][] = ['level'=>$used ? 'critical' : 'warning','msg'=>$invalid];
+                    if ($used) $entry['issues'][] = ['level'=>'critical','msg'=>t('dkim_invalid_used')];
+                    $found[] = $entry;
+                    continue;
+                }
                 $entry['state'] = 'active';
                 if (isset($tags['t']) && strpos($tags['t'], 'y') !== false) {
                     $entry['state'] = 'testing';
                     $entry['issues'][] = ['level'=>'warning','msg'=>t('dkim_testing')];
                 }
-                if (base64_decode($tags['p'], true) === false) {
-                    $entry['issues'][] = ['level'=>'warning','msg'=>t('dkim_bad_key')];
-                } elseif ($ktype === 'ed25519') {
-                    // 32-byte key by design: the RSA size checks do not apply
+                if ($ktype === 'ed25519') {
+                    // valid 32-byte key: the RSA size checks do not apply
                     $entry['key_bits'] = 256;
                 } else {
-                    $bits = dkim_rsa_bits($tags['p']);
-                    if ($bits !== null) {
-                        $entry['key_bits'] = $bits;
-                        if ($bits < 1024)     $entry['issues'][] = ['level'=>'warning','msg'=>t('dkim_weak', $bits)];
-                        elseif ($bits < 2048) $entry['issues'][] = ['level'=>'info','msg'=>t('dkim_1024', $bits)];
-                    } else {
-                        // openssl not available: estimate from the base64 length
-                        $blen = strlen($tags['p']);
-                        if ($blen < 200)     $entry['issues'][] = ['level'=>'warning','msg'=>t('dkim_weak_len', $blen)];
-                        elseif ($blen < 380) $entry['issues'][] = ['level'=>'info','msg'=>t('dkim_1024_len')];
-                    }
+                    // readable RSA key of at least 1024 bits (checked above)
+                    $entry['key_bits'] = $bits;
+                    if ($bits < 2048) $entry['issues'][] = ['level'=>'info','msg'=>t('dkim_1024', $bits)];
                 }
             }
         } else {
@@ -934,11 +1330,12 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
     if ($skipped > 0) $issues[] = ['level'=>'warning','msg'=>t('dkim_truncated', $skipped)];
     if ($errors > 0)  $issues[] = ['level'=>'warning','msg'=>t('dkim_dns_errors', $errors)];
 
-    $active = 0; $revoked = 0;
+    $active = 0; $revoked = 0; $invalid = 0;
     $all = $issues;
     foreach ($found as $f) {
         if ($f['state'] === 'active' || $f['state'] === 'testing') $active++;
         if ($f['state'] === 'revoked') $revoked++;
+        if ($f['state'] === 'invalid') $invalid++;
         foreach ($f['issues'] as $i) $all[] = $i;
     }
     if (count($found) > 0 && $active === 0) {
@@ -957,7 +1354,9 @@ function analyze_dkim(string $resolver, array $targets, array $usedByEml): array
         'count'         => count($found),
         'active_count'  => $active,
         'revoked_count' => $revoked,
+        'invalid_count' => $invalid,
         'errors'        => $errors,
+        'lookup_errors' => $lookupErrors,   // [{selector, domain, error}] DNS failures per selector
         'truncated'     => $skipped > 0,
         'issues'        => $issues,
         'status'        => $status,
@@ -999,16 +1398,53 @@ function analyze_mx(string $resolver, string $domain): array {
     }
     usort($mx, function ($a, $b) { return $a['priority'] <=> $b['priority']; });
 
+    // Null MX (RFC 7505 §3): a single MX with preference 0 and target "."
+    $nullCount = 0; $rootOther = [];
+    foreach ($mx as $r) {
+        if ($r['host'] !== '.' && $r['host'] !== '') continue;
+        if ($r['priority'] === 0) $nullCount++; else $rootOther[] = $r['priority'];
+    }
+    $isNull = count($mx) === 1 && $nullCount === 1;
+
     $issues = [];
+    $status = 'ok';
+    foreach ($rootOther as $pref) {
+        $issues[] = ['level'=>'warning','msg'=>t('mx_root_target', $pref)];
+        $status = 'warning';
+    }
     if (count($mx) === 0) {
-        $issues[] = ['level'=>'critical','msg'=>t('mx_none')];
-    } elseif (count($mx) === 1) {
+        // RFC 5321 §5.1: without MX, the A/AAAA of the domain is an implicit MX
+        // one address is enough for an implicit MX; "no address" needs both
+        // answers to be conclusive, otherwise the result is undetermined
+        $hasAddr = false; $failed = [];
+        foreach (['A', 'AAAA'] as $type) {
+            $qa = dig_query($resolver, $type, $domain);
+            if (!$qa['ok']) { $failed[] = [$type, $qa]; continue; }
+            foreach ($qa['records'] as $ra) if ($ra['type'] === $type) $hasAddr = true;
+        }
+        if ($hasAddr) {
+            $issues[] = ['level'=>'warning','msg'=>t('mx_implicit')];
+            $status = 'warning';
+        } elseif ($failed) {
+            foreach ($failed as [$type, $qa]) $issues[] = dns_fail_issue($domain.' ('.$type.')', $qa);
+            $status = 'unknown';
+        } else {
+            $issues[] = ['level'=>'critical','msg'=>t('mx_none')];
+            $status = 'critical';
+        }
+    } elseif ($isNull) {
+        $issues[] = ['level'=>'info','msg'=>t('mx_null')];
+    } elseif ($nullCount > 0) {
+        $issues[] = ['level'=>'warning','msg'=>t('mx_null_mixed')];
+        $status = 'warning';
+    } elseif (count($mx) === 1 && !$rootOther) {
         $issues[] = ['level'=>'info','msg'=>t('mx_single')];
     }
     return [
         'records' => $mx,
+        'null_mx' => $isNull,
         'issues'  => $issues,
-        'status'  => count($mx) === 0 ? 'critical' : 'ok',
+        'status'  => $status,
     ];
 }
 
@@ -1053,18 +1489,27 @@ function extract_signatures_from_eml(string $content): array {
 }
 
 /**
- * DMARC identifier alignment between the DKIM d= domain and the From domain:
- *   exact   -> same domain (passes with adkim=s and adkim=r)
- *   relaxed -> one is a subdomain of the other (passes only with adkim=r)
- *   none    -> unrelated domains
- * Approximation without the Public Suffix List: two sibling subdomains of the
- * same organizational domain (a.example.com / b.example.com) are reported as
- * 'none' although relaxed alignment would accept them.
+ * DMARC identifier alignment between the DKIM d= domain and the From domain
+ * (RFC 9989 §3.2.10):
+ *   exact   -> identical domains (passes with adkim=s and adkim=r)
+ *   relaxed -> same Organizational Domain, found with the DNS Tree Walk
+ *              (passes only with adkim=r)
+ *   none     -> different Organizational Domains
+ *   no_dmarc -> the From domain has no DMARC record in its tree: alignment
+ *               cannot be evaluated (receivers apply no DMARC check at all),
+ *               reported as neutral instead of "not aligned"
+ *   unknown  -> a temporary DNS error prevented the check
  */
-function dkim_alignment(string $d, string $from): string {
+function dkim_alignment(string $resolver, string $d, string $from): string {
+    $d = strtolower($d); $from = strtolower($from);
     if ($d === $from) return 'exact';
-    if (ends_with($from, '.'.$d) || ends_with($d, '.'.$from)) return 'relaxed';
-    return 'none';
+    $wf = dmarc_tree_walk($resolver, $from);
+    if ($wf['error'] !== null) return 'unknown';
+    if (!$wf['records']) return 'no_dmarc';
+    $od = dmarc_org_domain($resolver, $d);
+    $of = dmarc_org_domain($resolver, $from);
+    if ($od === null || $of === null) return 'unknown';
+    return $od === $of ? 'relaxed' : 'none';
 }
 
 /**
@@ -1074,34 +1519,118 @@ function dkim_alignment(string $d, string $from): string {
  *
  * @return array{from: list<string>, rcpt: list<string>}
  */
+/**
+ * Mailboxes of an address header value (RFC 5322 §3.4).
+ * - display names (quoted strings) and comments are removed first, so an
+ *   address written inside them is never taken for the real one;
+ * - the list is split into mailboxes at top-level "," and ";", group names
+ *   ("Team:") are dropped, and the choice between name-addr (<...>) and
+ *   addr-spec is made for EACH mailbox;
+ * - unclosed quotes, comments or angle brackets, or a mailbox without a
+ *   valid domain, make the value malformed (its domains are then unreliable).
+ * Linear scan; values over 262144 chars are reported as malformed.
+ *
+ * @return array{domains: list<string>, malformed: bool}
+ */
+function header_address_domains(string $value): array {
+    $bad = ['domains' => [], 'malformed' => true];
+    if (strlen($value) > 262144) return $bad;
+    $clean = ''; $inQuote = false; $depth = 0; $len = strlen($value);
+    for ($i = 0; $i < $len; $i++) {
+        $c = $value[$i];
+        if (($inQuote || $depth > 0) && $c === '\\') { $i++; continue; }   // quoted-pair
+        if ($depth === 0 && $c === '"') { $inQuote = !$inQuote; continue; }
+        if ($inQuote) continue;
+        if ($c === '(') { $depth++; continue; }
+        if ($c === ')' && $depth > 0) { $depth--; continue; }
+        if ($depth > 0) continue;
+        $clean .= $c;
+    }
+    if ($inQuote || $depth > 0) return $bad;                    // unclosed quote / comment
+    // split into mailboxes at top-level separators (outside <...>)
+    $tokens = []; $cur = ''; $angle = 0;
+    for ($i = 0, $n = strlen($clean); $i < $n; $i++) {
+        $c = $clean[$i];
+        if ($c === '<') $angle++;
+        elseif ($c === '>') { if ($angle === 0) return $bad; $angle--; }
+        if ($angle === 0 && ($c === ',' || $c === ';')) { $tokens[] = $cur; $cur = ''; continue; }
+        $cur .= $c;
+    }
+    if ($angle !== 0) return $bad;                              // unclosed <
+    $tokens[] = $cur;
+    $out = []; $malformed = false;
+    foreach ($tokens as $tok) {
+        $tok = trim($tok);
+        if (preg_match('/^[^<>@]*:/', $tok, $m)) $tok = trim(substr($tok, strlen($m[0])));   // group name
+        if ($tok === '') continue;
+        if (preg_match('/<([^<>]*)>/', $tok, $m)) $tok = $m[1];  // name-addr -> angle-addr
+        $at = strrpos($tok, '@');
+        $d  = $at === false ? '' : strtolower(rtrim(trim(substr($tok, $at + 1)), '.'));
+        if (!is_valid_domain($d)) { $malformed = true; continue; }
+        if (!in_array($d, $out, true)) $out[] = $d;
+    }
+    return ['domains' => $out, 'malformed' => $malformed];
+}
+
+/**
+ * Address domains of the message and the state of its From (Author Domain):
+ *   ok        -> exactly one From header, readable, one domain
+ *   absent    -> no From header
+ *   repeated  -> more than one From header
+ *   malformed -> unreadable From (unclosed quote/comment/<, no valid mailbox)
+ *   multiple  -> several mailboxes with different domains
+ * RFC 9989 §4.4: with a malformed, absent or repeated From the Author Domain
+ * cannot be determined, so the verdict on the message is undetermined.
+ */
 function eml_address_domains(string $content): array {
     $parts   = preg_split('/\r?\n\r?\n/', $content, 2);
     $headers = (string)preg_replace('/\r?\n[ \t]+/', ' ', $parts[0] ?? '');
-    $domainsOf = function (string $name) use ($headers): array {
+    $lines = function (string $name) use ($headers): array {
+        return preg_match_all('/^'.$name.':(.*)$/mi', $headers, $m) ? $m[1] : [];
+    };
+    $domainsOf = function (string $name) use ($lines): array {
         $out = [];
-        if (preg_match_all('/^'.$name.':(.*)$/mi', $headers, $m)) {
-            foreach ($m[1] as $line) {
-                if (preg_match_all('/[A-Za-z0-9._%+\-]+@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})/', $line, $am)) {
-                    foreach ($am[1] as $d) {
-                        $d = strtolower(rtrim($d, '.'));
-                        if (is_valid_domain($d)) $out[] = $d;
-                    }
-                }
-            }
-        }
+        foreach ($lines($name) as $line) foreach (header_address_domains($line)['domains'] as $d) $out[] = $d;
         return $out;
     };
+    $fromLines = $lines('From');
+    $status = 'ok';
+    if (!$fromLines) {
+        $status = 'absent';
+    } elseif (count($fromLines) > 1) {
+        $status = 'repeated';
+    } else {
+        $f = header_address_domains($fromLines[0]);
+        if ($f['malformed'] || !$f['domains']) $status = 'malformed';
+        elseif (count($f['domains']) > 1)      $status = 'multiple';
+    }
     return [
-        'from' => array_values(array_unique($domainsOf('From'))),
-        'rcpt' => array_values(array_unique(array_merge($domainsOf('To'), $domainsOf('Cc')))),
+        'from'        => array_values(array_unique($domainsOf('From'))),
+        'from_status' => $status,
+        'rcpt'        => array_values(array_unique(array_merge($domainsOf('To'), $domainsOf('Cc')))),
     ];
 }
 
 /** Internal = a single sender domain and every To/Cc recipient in that same domain. */
 function eml_is_internal(array $addr): bool {
-    if (count($addr['from']) !== 1 || !$addr['rcpt']) return false;
+    if (($addr['from_status'] ?? 'ok') !== 'ok' || count($addr['from']) !== 1 || !$addr['rcpt']) return false;
     foreach ($addr['rcpt'] as $d) if ($d !== $addr['from'][0]) return false;
     return true;
+}
+
+/**
+ * Whether $domain exists, from an answer for it. NXDOMAIN with a CNAME owned by
+ * $domain in the answer refers to the end of the chain (RFC 6604 §2): the
+ * alias itself exists (RFC 8020 §2 applies to the name that does not exist).
+ * null when the query failed: the existence is unknown.
+ */
+function domain_exists(array $q, string $domain): ?bool {
+    if (!$q['ok']) return null;                        // DNS error: existence unknown
+    if ($q['status'] !== 'NXDOMAIN') return true;
+    foreach ($q['records'] as $r) {
+        if ($r['type'] === 'CNAME' && $r['owner'] === strtolower(rtrim($domain, '.'))) return true;
+    }
+    return false;
 }
 
 // ---------- INPUT ----------
@@ -1134,7 +1663,9 @@ if (stripos($contentType, 'application/json') !== false) {
     if (isset($data['eml_b64']) && is_string($data['eml_b64']) && $data['eml_b64'] !== '') {
         // base64 grows the payload by 4/3
         if (strlen($data['eml_b64']) > (int)ceil(MAX_EML_BYTES * 4 / 3) + 4) bail(413, t('err_eml_big'));
-        $emlContent = base64_decode($data['eml_b64'], true) ?: '';
+        $dec = base64_decode($data['eml_b64'], true);
+        if ($dec === false || $dec === '') bail(400, t('err_eml_b64'));
+        $emlContent = $dec;
     }
 } else {
     // A body larger than post_max_size reaches PHP with empty $_POST/$_FILES
@@ -1190,19 +1721,29 @@ $DNS_ERRORS = [];
 $emlTargets = [];   // signatures aligned with the analysed domain: their keys are looked up
 $usedByEml  = [];
 $emlInfo    = null;
+$author = null;   // Author Domain of the uploaded message (RFC5322.From)
 if ($emlContent !== '') {
     $sigs = extract_signatures_from_eml($emlContent);
+    $addr = eml_address_domains($emlContent);
+    // DMARC judges the RFC5322.From domain: the verdict on the message uses it
+    // even when the user typed another domain (the DNS checks of the typed
+    // domain stay separate). A malformed, absent or repeated From leaves the
+    // Author Domain undetermined (RFC 9989 §4.4): no fallback to the typed domain.
+    if ($addr['from_status'] === 'ok') $author = $addr['from'][0];
     $dkimSigs = [];
     foreach ($sigs['dkim'] as $sg) {
-        $sg['alignment'] = dkim_alignment($sg['d'], $domain);
+        // no_author: the From is not usable, alignment cannot be evaluated (not a DNS error)
+        $sg['alignment'] = $author !== null ? dkim_alignment($resolver, $sg['d'], $author) : 'no_author';
         $dkimSigs[] = $sg;
         if ($sg['alignment'] !== 'none') {
             $emlTargets[] = ['s' => $sg['s'], 'd' => $sg['d']];
             $usedByEml[strtolower($sg['s']).'|'.$sg['d']] = true;
         }
     }
-    $addr = eml_address_domains($emlContent);
     $emlInfo = [
+        'author_domain'   => $author,              // RFC5322.From domain judged by DMARC, null if undetermined
+        'author_status'   => $addr['from_status'], // ok | absent | repeated | malformed | multiple
+        'author_differs'  => $author !== null && $author !== $domain,  // From is not the analysed domain
         'dkim_signed'     => count($dkimSigs) > 0,
         'internal'        => eml_is_internal($addr), // sender and recipients in the same domain
         'from_domains'    => $addr['from'],
@@ -1229,10 +1770,11 @@ foreach ($selectors as $s)   $addTarget($s, $domain);
 if (!$targets) {
     foreach (DEFAULT_SELECTORS as $s) $addTarget($s, $domain);
 }
-if (count($targets) > MAX_SELECTORS) $targets = array_slice($targets, 0, MAX_SELECTORS);
+$omitted = max(0, count($targets) - MAX_SELECTORS);
+if ($omitted > 0) $targets = array_slice($targets, 0, MAX_SELECTORS);
 
 // ---------- RUN ----------
-$t0 = microtime(true);
+$t0 = $T_START;   // from the first DNS query: EML alignment lookups included
 $out = [
     'domain'                  => $domain,
     'resolver'                => $resolver,
@@ -1243,9 +1785,36 @@ $out = [
     'selectors_used'          => array_values(array_unique(array_column($targets, 's'))),
     'mx'    => analyze_mx($resolver, $domain),
     'spf'   => analyze_spf($resolver, $domain),
-    'dmarc' => analyze_dmarc($resolver, $domain),
+    'dmarc' => analyze_dmarc($resolver, $domain, domain_exists($probe, $domain)),
     'dkim'  => analyze_dkim($resolver, $targets, $usedByEml),
 ];
+if ($omitted > 0) {
+    $out['dkim']['truncated'] = true;
+    $out['dkim']['selectors_omitted'] = $omitted;
+    $out['dkim']['issues'][] = ['level' => 'warning', 'msg' => t('dkim_selectors_omitted', $omitted, MAX_SELECTORS)];
+    if ($out['dkim']['status'] === 'ok') $out['dkim']['status'] = 'warning';
+} else {
+    $out['dkim']['selectors_omitted'] = 0;
+}
+if ($emlInfo !== null && $author === null) {
+    $out['eml']['author_dmarc'] = null;   // Author Domain undetermined: no policy to look up
+} elseif ($emlInfo !== null) {
+    // DMARC policy of the Author Domain: the one the verdict on the message uses
+    $ad = $author === $domain
+        ? $out['dmarc']
+        : analyze_dmarc($resolver, $author, domain_exists(dig_query($resolver, 'SOA', $author), $author));
+    $out['eml']['author_dmarc'] = [
+        'policy_domain'    => $ad['policy_domain'] ?? null,
+        'policy_tag'       => $ad['policy_tag'] ?? null,
+        'policy'           => $ad['policy'] ?? null,
+        'policy_effective' => $ad['policy_effective'] ?? null,
+        'applied'          => $ad['applied'] ?? null,
+        'test_mode'        => $ad['test_mode'] ?? false,
+        'adkim'            => strtolower($ad['tags']['adkim'] ?? 'r'),
+        'status'           => $ad['status'] ?? 'unknown',   // unknown: DNS error, policy not verifiable
+        'undetermined'     => !empty($ad['undetermined']),   // sp/np undetermined (existence unknown)
+    ];
+}
 if ($hint = ovh_dkim_hint($out['mx'], $out['spf'], $out['dkim'])) {
     $out['dkim']['issues'][] = $hint;
 }
@@ -1261,4 +1830,8 @@ foreach (['mx','spf','dmarc','dkim'] as $k) {
 }
 $out['overall_status'] = $worst;
 
-echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+// DNS data may contain octets that are not UTF-8 (TXT is binary, RFC 1035
+// §3.3.14): they become U+FFFD instead of making json_encode() fail.
+$json = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
+if ($json === false) bail(500, 'JSON encoding failed: '.json_last_error_msg());
+echo $json;
